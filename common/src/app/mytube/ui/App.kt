@@ -392,7 +392,8 @@ internal fun Shell(app: AppState) {
     val minimalBar = deskBar && LocalLook.current == 5
     // the side menu down the left; the tabs under the top bar start where it ends, not over it
     // a computer: never hidden; the slim menu at least, on the video page too
-    val railShown = if (deskBar) true else !compact && !mid && !(cur is Screen.Watch && app.platform.touch) && !railCollapsed
+    // the Minimal look removes the left rail on the watch page, so the video gets the whole width (the menu button opens it over the page)
+    val railShown = if (deskBar) !(minimalBar && cur is Screen.Watch) else !compact && !mid && !(cur is Screen.Watch && app.platform.touch) && !railCollapsed
     val fold = { app.store.settings.update { it.copy(railCollapsed = true) } }
     // a computer, as YouTube's website: the guide with names beside the icons when the window has room, the slim
     // menu when it was folded (the menu button switches them); on the video page and in a narrow window the slim one, the
