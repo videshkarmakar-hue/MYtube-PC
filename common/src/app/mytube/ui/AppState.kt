@@ -185,11 +185,49 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
 
     /** asks GitHub for a newer release, then offers it in the update dialog; quiet when offline, up to date or no installer */
     suspend fun checkUpdate() {
-        if (!platform.canUpdate) return
+        if (!platform.canUpdate || !store.settings.value.updateAutoCheck) return
         val info = (runCatching { platform.checkUpdate(installedVersion()) }.getOrNull() as? app.mytube.data.UpdateResult.Available)?.info ?: return
         if (info.downloadUrl == null && !app.mytube.data.UpdateConfig.ALLOW_GITHUB_REDIRECT) return
         if (!app.mytube.data.UpdateConfig.REQUIRE_UPDATE && store.settings.value.updateSkip == info.version) return
         update = info
+    }
+
+    // Settings → App Update: the last manual check of this run (the background [checkUpdate] above only feeds [update])
+    var updateCheckResult by mutableStateOf<app.mytube.data.UpdateResult?>(null)
+    var updateChecking by mutableStateOf(false)
+    var updateDownloading by mutableStateOf(false)
+    /** download progress of the settings update, %; -1 while the total size is unknown */
+    var updateDownloadPct by mutableStateOf(-1)
+    /** why downloading/installing from Settings failed, shown under the button there */
+    var updateActionError by mutableStateOf<String?>(null)
+
+    /** Settings → App Update → Check for updates: asks even when automatic checks are off, and keeps the result here */
+    suspend fun checkForUpdateNow() {
+        if (!platform.canUpdate || updateChecking) return
+        updateChecking = true
+        updateActionError = null
+        try {
+            updateCheckResult = runCatching { platform.checkUpdate(installedVersion()) }
+                .getOrElse { app.mytube.data.UpdateResult.Failed(it.message ?: tr("Update check failed")) }
+        } finally { updateChecking = false }
+    }
+
+    /** Settings → App Update → Update: downloads the installer (with progress) and runs it; the app closes itself (Windows) */
+    suspend fun installAvailableUpdate(info: app.mytube.data.UpdateInfo) {
+        if (updateDownloading) return
+        updateDownloading = true
+        updateDownloadPct = -1
+        updateActionError = null
+        val path = platform.downloadUpdate(info) { done, total ->
+            updateDownloadPct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else -1
+        }
+        when {
+            path != null && platform.installUpdate(path) -> Unit
+            path != null -> updateActionError = tr("Couldn't start the installer. Try again.")
+            else -> updateActionError = tr("Couldn't download the update. Try again later.")
+        }
+        updateDownloading = false
+        updateDownloadPct = -1
     }
 
     /** a Wellbeing reminder on screen (a break, today's amount) */

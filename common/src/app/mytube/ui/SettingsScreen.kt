@@ -97,6 +97,8 @@ private fun cats(app: AppState) = listOfNotNull(
     // the computer's own: only where MYtube has a tray icon (Windows)
     if (app.platform.hasTray) Cat("system", Sym.Tune, "System", if (app.platform.canAutostart) "Start with Windows, the tray, new video notifications" else "The tray, new video notifications")
     else if (app.platform.canStayOnTop) Cat("system", Sym.Tune, "System", "Always on top") else null,
+    // Windows: checking for and installing a new version, a card of its own at the foot of Settings
+    if (app.platform.canUpdate) Cat("update", Sym.Refresh, "App Update", "Current version, check for updates") else null,
 )
 
 fun catTitleOf(key: String) = catTitle(key)
@@ -104,13 +106,13 @@ fun catTitleOf(key: String) = catTitle(key)
 private fun catIcon(key: String): Symbol = when (key) {
     "display" -> Sym.Palette; "language" -> Sym.Language; "player" -> Sym.PlayCircle; "quality" -> Sym.HighQuality
     "music" -> Sym.Music; "focus" -> Sym.Feed; "integrations" -> Sym.Extension; "wellbeing" -> Sym.Wellbeing
-    "data" -> Sym.Database; "home" -> Sym.Home; "system" -> Sym.Tune; else -> Sym.Info
+    "data" -> Sym.Database; "home" -> Sym.Home; "system" -> Sym.Tune; "update" -> Sym.Refresh; else -> Sym.Info
 }
 
 private fun catTitle(key: String): String = when (key) {
     "display" -> tr("Display & theme"); "language" -> tr("Language & region"); "player" -> tr("Player & playback")
     "quality" -> tr("Quality"); "music" -> tr("Music"); "focus" -> tr("Feeds & focus"); "home" -> tr("Home page"); "integrations" -> tr("Integrations")
-    "wellbeing" -> tr("Wellbeing"); "data" -> tr("Your data"); "system" -> tr("System"); else -> tr("Settings")
+    "wellbeing" -> tr("Wellbeing"); "data" -> tr("Your data"); "system" -> tr("System"); "update" -> tr("App Update"); else -> tr("Settings")
 }
 
 /**
@@ -927,6 +929,10 @@ private fun SettingsRows(
         }
         if (app.platform.canStayOnTop) r.row("system", tr("Always on top") + " window top over pin float") {
             Toggle(tr("Always on top"), tr("The MYtube window stays over the other windows"), s.onTop) { b -> set { it.copy(onTop = b) } }
+        }
+        // ------------------------------------------------------------------ app update (Windows)
+        if (app.platform.canUpdate) r.row("update", tr("App Update") + " update upgrade new version check github releases installer automatic") {
+            AppUpdateItems(app, s) { f -> set(f) }
         }
         if (q.isNotEmpty() && r.count == 0) item { Empty(tr("No setting matches \"{q}\"").replace("{q}", q)) }
     }

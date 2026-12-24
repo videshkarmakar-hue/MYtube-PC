@@ -29,9 +29,10 @@ import androidx.compose.ui.window.rememberWindowState
 import app.mytube.data.Store
 import app.mytube.ui.App
 import app.mytube.ui.AppState
+import app.mytube.ui.installedVersion
 import app.mytube.data.UpdateConfig
-import com.videshkarmakar.mytube.updater.AutoUpdateScreen
 import app.mytube.ui.Platform
+import com.videshkarmakar.mytubepc.updater.AppUpdateController
 import app.mytube.ui.Screen
 import app.mytube.ui.playerKey
 import app.mytube.ui.playerSpeedChar
@@ -803,9 +804,8 @@ private fun AppWindow(state: AppState, platform: DesktopPlatform, ws: WindowStat
                         app.mytube.ui.LocalKeyScroll provides pageKeys,
                         androidx.compose.ui.platform.LocalDensity provides (if (LinuxScale.extra == 1f) d else androidx.compose.ui.unit.Density(d.density * LinuxScale.extra, d.fontScale)),
                     ) {
-            var updateGate by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
-            if (updateGate) AutoUpdateScreen(onUpdated = { updateGate = false }) else App(state)
-        }
+                        AppUpdateController(currentVersion = app.mytube.ui.installedVersion()) { App(state) }
+                    }
                 }
             }
         }
