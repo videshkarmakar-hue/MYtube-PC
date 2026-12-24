@@ -166,8 +166,6 @@ data class Settings(
     val discordAsked: Boolean = false,
     /** the update version skipped with "Skip this version" (only used when UpdateConfig.ALLOW_SKIP is on) */
     val updateSkip: String = "",
-    /** Settings → App Update → Check automatically: look for a new version in the background (Windows) */
-    val updateAutoCheck: Boolean = true,
     // focus: take away the parts of YouTube that pull you in, one switch each
     val hideThumbs: Boolean = false,
     /** a Short opened on a channel goes on with that channel's Shorts (off: the usual mix) */
