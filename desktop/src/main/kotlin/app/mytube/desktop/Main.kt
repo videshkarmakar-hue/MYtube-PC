@@ -802,7 +802,10 @@ private fun AppWindow(state: AppState, platform: DesktopPlatform, ws: WindowStat
                     androidx.compose.runtime.CompositionLocalProvider(
                         app.mytube.ui.LocalKeyScroll provides pageKeys,
                         androidx.compose.ui.platform.LocalDensity provides (if (LinuxScale.extra == 1f) d else androidx.compose.ui.unit.Density(d.density * LinuxScale.extra, d.fontScale)),
-                    ) { if (state.update != null && UpdateConfig.REQUIRE_UPDATE) AutoUpdateScreen() else App(state) }
+                    ) {
+            var updateGate by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+            if (updateGate) AutoUpdateScreen(onUpdated = { updateGate = false }) else App(state)
+        }
                 }
             }
         }
