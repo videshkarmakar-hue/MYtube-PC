@@ -1,0 +1,202 @@
+name: MYtube PC - Clean Windows EXE Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New release version (example: 3.0.2)"
+        required: true
+        type: string
+      release_notes:
+        description: "Release notes"
+        required: false
+        default: "Fresh clean Windows build of MYtube PC."
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  windows-build-release:
+    name: Build Windows EXE & Publish Release
+    runs-on: windows-latest
+
+    steps:
+      # 1. Download source code
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 2. Setup Java 21
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # 3. Setup Gradle
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # 4. Validate version
+      - name: Validate Release Version
+        shell: pwsh
+        run: |
+          $Version = "${{ inputs.version }}"
+
+          if ($Version -notmatch '^\d+(\.\d+)*$') {
+            throw "Invalid version. Use a format like 3.0.2"
+          }
+
+          $Tag = "v$Version"
+
+          "VERSION=$Version" >> $env:GITHUB_ENV
+          "TAG=$Tag" >> $env:GITHUB_ENV
+
+          Write-Host "App Version: $Version"
+          Write-Host "Release Tag: $Tag"
+
+      # 5. Install WiX for Windows EXE packaging
+      - name: Install WiX Toolset
+        shell: pwsh
+        run: |
+          choco install wixtoolset --yes --no-progress
+
+          $WixBin = "${env:ProgramFiles(x86)}\WiX Toolset v3.14\bin"
+
+          if (!(Test-Path "$WixBin\candle.exe")) {
+            $WixBin = "${env:ProgramFiles(x86)}\WiX Toolset v3.11\bin"
+          }
+
+          if (!(Test-Path "$WixBin\candle.exe")) {
+            throw "WiX Toolset was not found."
+          }
+
+          Add-Content $env:GITHUB_PATH $WixBin
+
+      # 6. Validate project
+      - name: Validate Gradle Project
+        shell: pwsh
+        run: |
+          if (!(Test-Path ".\gradlew.bat")) {
+            throw "Gradle wrapper not found!"
+          }
+
+          if (!(Test-Path ".\desktop\build.gradle.kts")) {
+            throw "Desktop Gradle module not found!"
+          }
+
+          Write-Host "MYtube PC project validated."
+
+      # 7. Clean all previous builds
+      - name: Clean Previous Build Files
+        run: .\gradlew.bat --no-daemon clean
+
+      # 8. Build fresh Windows EXE installer
+      - name: Build Fresh Windows EXE
+        shell: pwsh
+        run: |
+          .\gradlew.bat --no-daemon `
+            :desktop:packageReleaseExe `
+            "-Papp.version=$env:VERSION"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows EXE build failed!"
+          }
+
+      # 9. Collect generated EXE
+      - name: Prepare Release Assets
+        shell: pwsh
+        run: |
+          $Output = "desktop/build/compose/binaries/main-release/exe"
+
+          if (!(Test-Path $Output)) {
+            throw "EXE output directory not found!"
+          }
+
+          $Files = Get-ChildItem $Output -Filter "*.exe" -File -Recurse
+
+          if (!$Files) {
+            throw "No Windows EXE installer was generated!"
+          }
+
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+
+          $Installer = $Files |
+            Sort-Object Length -Descending |
+            Select-Object -First 1
+
+          Copy-Item $Installer.FullName `
+            "release-assets/MYtube-PC-$env:VERSION-Setup.exe"
+
+          Get-ChildItem release-assets
+
+      # 10. Generate SHA256 checksum
+      - name: Generate SHA256 Checksums
+        shell: pwsh
+        run: |
+          $File = Get-Item "release-assets/MYtube-PC-$env:VERSION-Setup.exe"
+
+          $Hash = Get-FileHash $File.FullName -Algorithm SHA256
+
+          "$($Hash.Hash)  $($File.Name)" |
+            Out-File "release-assets/SHA256SUMS.txt" -Encoding utf8
+
+      # 11. Check release tag availability
+      - name: Check Existing Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$env:TAG" `
+            --repo "$env:GITHUB_REPOSITORY" 2>$null
+
+          if ($LASTEXITCODE -eq 0) {
+            throw "Release $env:TAG already exists. Choose a new version."
+          }
+
+      # 12. Publish GitHub Release
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ github.token }}
+          tag_name: ${{ env.TAG }}
+          name: MYtube PC v${{ env.VERSION }}
+          body: |
+            # MYtube PC v${{ env.VERSION }}
+
+            ${{ inputs.release_notes }}
+
+            ## Build Information
+            - Platform: Windows
+            - Architecture: x64
+            - Build: Clean Gradle desktop packaging
+            - Format: Windows EXE Installer
+
+            ## Downloads
+            Download the direct EXE installer below.
+
+          files: |
+            release-assets/*.exe
+            release-assets/SHA256SUMS.txt
+
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+
+      # 13. Build summary
+      - name: Release Summary
+        shell: pwsh
+        run: |
+          @"
+          ## MYtube PC Release Published!
+
+          - Version: $env:VERSION
+          - Tag: $env:TAG
+          - Platform: Windows x64
+          - File: MYtube-PC-$env:VERSION-Setup.exe
+
+          Release:
+          https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG
+          "@ >> $env:GITHUB_STEP_SUMMARY
