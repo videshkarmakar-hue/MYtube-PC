@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import app.mytube.engine.YouTube
 import app.mytube.engine.Sys
 import app.mytube.engine.AiSlop
+import app.mytube.data.UpdateConfig
 import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -220,6 +221,11 @@ fun App(app: AppState) {
                         // the stream client list (engine/Remote.kt): at start, and every hour for a window left open
                         while (true) { app.refreshClients(); kotlinx.coroutines.delay(3_600_000) }
                     }
+                    // Windows: a newer release on GitHub, at start and every UpdateConfig.CHECK_INTERVAL_HOURS
+                    if (!app.extra && app.platform.canUpdate) LaunchedEffect(Unit) {
+                        val every = UpdateConfig.CHECK_INTERVAL_HOURS * 3_600_000L
+                        while (true) { app.checkUpdate(); kotlinx.coroutines.delay(every) }
+                    }
                     LaunchedEffect(settings.hideBars) { app.platform.setImmersive(settings.hideBars) }
                     LaunchedEffect(settings.longBuffer, settings.bufferMb) { app.player.setReadAhead(settings.longBuffer); app.player.setBufferMb(settings.bufferMb) }
                     LaunchedEffect(settings.noQuic) { app.player.setQuic(!settings.noQuic) }
@@ -237,6 +243,7 @@ fun App(app: AppState) {
                     app.importAsk?.let { ImportAskDialog(it) }
                     if (app.discord) DiscordDialog(app)
                     app.crash?.let { CrashDialog(app, it) }
+                    app.update?.let { UpdateDialog(app, it) }
                     if (!app.extra) SmartDownloads(app)
                     if (!app.extra) SleepWatch(app)
                     app.offline.asking?.let { OfflineDialog(app, it) }
@@ -381,6 +388,8 @@ internal fun Shell(app: AppState) {
     val unfold = { app.store.settings.update { it.copy(railCollapsed = false) } }
     // a computer: the menu button sits left of the logo in the top bar, as on YouTube's website
     val deskBar = !compact && !app.platform.touch && !app.platform.tv
+    // the Minimal look on a computer: its own top bar, side menu and Home (MinimalHome.kt)
+    val minimalBar = deskBar && LocalLook.current == 5
     // the side menu down the left; the tabs under the top bar start where it ends, not over it
     // a computer: never hidden; the slim menu at least, on the video page too
     val railShown = if (deskBar) true else !compact && !mid && !(cur is Screen.Watch && app.platform.touch) && !railCollapsed
@@ -436,7 +445,10 @@ internal fun Shell(app: AppState) {
             topScroll.state.heightOffsetLimit = -p.height.toFloat()
             val h = slidingBarHeight(p.height, topScroll.state.heightOffset)
             layout(p.width, h) { p.place(0, h - p.height) }
-        }) { TopBar(app, if (deskBar) deskMenu else if (railCollapsed) unfold else null, page = cur, depth = depth, tabs = !railShown) } },
+        }) {
+            if (minimalBar) MinimalTopBar(app, if (deskBar) deskMenu else if (railCollapsed) unfold else null, page = cur, depth = depth)
+            else TopBar(app, if (deskBar) deskMenu else if (railCollapsed) unfold else null, page = cur, depth = depth, tabs = !railShown)
+        } },
         bottomBar = {
             Column {
                 // the mini player rises from the bottom edge and sinks back into it (phones, tablets, TVs;
@@ -467,7 +479,7 @@ internal fun Shell(app: AppState) {
         // minus the tab bar under it, not by the whole keyboard on top of the tab bar (an empty gap above the keyboard)
         Row(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).let { if (autoHide && cur !is Screen.Shorts) it.nestedScroll(navScroll).nestedScroll(topScroll.nestedScrollConnection) else it }) {
             // tablets: the side rail steps aside while watching, so the video gets the room
-            if (guideShown) DeskGuide(app, cur, root, tabs(app, phone = false))
+            if (guideShown) { if (minimalBar) MinimalGuide(app, cur, root) else DeskGuide(app, cur, root, tabs(app, phone = false)) }
             else if (railShown) AnimatedVisibility(navShown || !autoHide, enter = expandHorizontally(), exit = shrinkHorizontally()) {
                 NavigationRail(
                     // with pages added it can be taller than the window: it scrolls
@@ -514,7 +526,7 @@ internal fun Shell(app: AppState) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
               // the side menu's pages: their tabs at the top of the page, beside the menu, not across the top bar
               // (where the menu's column had an empty strip beside them)
-              if (railShown && showTop && cur.underHome() && cur != Screen.Subs && depth == 1) TopTabs(app, rail = true)
+              if (railShown && showTop && cur.underHome() && cur != Screen.Subs && depth == 1 && !minimalBar) TopTabs(app, rail = true)
               // with no top bar on the watch page (a TV): the folded menu's button sits in a slim row above the video
               if (railCollapsed && cur is Screen.Watch && !app.platform.touch && !showTop) {
                   IconButton(onClick = unfold, modifier = Modifier.padding(start = 4.dp).size(36.dp)) { Icon(Sym.Menu.fill, tr("Menu")) }
@@ -597,7 +609,10 @@ internal fun Shell(app: AppState) {
     if (sheet && cur !is Screen.Shorts) WatchSheet(app, expanded = now is Screen.Watch, barPx = barPx)
     if (shortsOver) Box(Modifier.fillMaxSize().padding(bottom = with(dens) { barPx.toDp() })
         .then(if (swipeBack) backSwipe else Modifier).graphicsLayer { translationX = edge.value * size.width }) { ShortsScreen(app) }
-    if (guideOver && deskBar) GuideOverlay(app, cur, root, tabs(app, phone = false)) { guideOver = false }
+    if (guideOver && deskBar) {
+        if (minimalBar) MinimalGuideOverlay(app, cur, root) { guideOver = false }
+        else GuideOverlay(app, cur, root, tabs(app, phone = false)) { guideOver = false }
+    }
     }
 }
 

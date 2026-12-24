@@ -77,6 +77,9 @@ val UNDER_PARTS = listOf(
 
 const val VERSION = "3.0.1"
 
+/** the version of this build: the one jpackage put in, or [VERSION] when running from Gradle or on a phone */
+fun installedVersion(): String = System.getProperty("jpackage.app-version")?.takeIf { it.isNotBlank() } ?: VERSION
+
 /** Settings' categories, as cards on its first page: key, icon, title, what is inside */
 private class Cat(val key: String, val icon: Symbol, val title: String, val sub: String)
 

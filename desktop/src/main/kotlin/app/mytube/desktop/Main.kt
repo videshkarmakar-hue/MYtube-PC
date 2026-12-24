@@ -139,6 +139,35 @@ class DesktopPlatform : Platform {
         runCatching { Desktop.getDesktop().browse(URI(url)) }
     }
 
+    /** Windows: in-app updates from the newest GitHub release (update/AutoUpdater, data/UpdateConfig) */
+    override val canUpdate: Boolean get() = isWindows
+    /** set by [startApp]: closes the app after starting the installer */
+    var quitForUpdate: (() -> Unit)? = null
+    override suspend fun checkUpdate(installedVersion: String): app.mytube.data.UpdateResult =
+        if (canUpdate) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            app.mytube.desktop.update.AutoUpdater.check(installedVersion)
+        } else app.mytube.data.UpdateResult.UpToDate
+    override suspend fun downloadUpdate(info: app.mytube.data.UpdateInfo, progress: (Long, Long) -> Unit): String? {
+        if (!canUpdate) return null
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val dest = File(File(cacheDir.toString(), "update"), "MYtube-${info.version}${app.mytube.data.UpdateConfig.INSTALLER_EXTENSION}")
+            val ok = runCatching {
+                app.mytube.desktop.update.AutoUpdater.download(info, dest.toPath(), progress)
+                info.checksumUrl?.let { url ->
+                    val want = app.mytube.desktop.update.AutoUpdater.fetchChecksum(url)
+                    check(app.mytube.desktop.update.AutoUpdater.verifySha256(dest.toPath(), want)) { "checksum mismatch" }
+                }
+                true
+            }.getOrDefault(false)
+            if (ok && dest.isFile) dest.absolutePath else { dest.delete(); null }
+        }
+    }
+    override fun installUpdate(path: String): Boolean {
+        appState?.store?.flush()
+        app.mytube.desktop.update.WindowsInstaller.installAndRestart(java.nio.file.Path.of(path))
+        return true
+    }
+
     override fun saveFile(name: String, mime: String, bytes: ByteArray, done: (Boolean) -> Unit) {
         val d = FileDialog(frame, "Save", FileDialog.SAVE).apply { file = name; isVisible = true }
         val f = d.file ?: return done(false)
@@ -537,6 +566,8 @@ private fun startApp() {
             exitWatch()
             exitApplication()
         }
+        // Windows: the update installer starts once this app has closed
+        platform.quitForUpdate = quit
         // Settings → System → Always on top
         val onTop = state.store.settings.state.collectAsState().value.onTop
         androidx.compose.runtime.LaunchedEffect(onTop) { platform.setOnTop(onTop) }

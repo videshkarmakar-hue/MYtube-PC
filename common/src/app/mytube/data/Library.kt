@@ -164,6 +164,8 @@ data class Settings(
     val welcomed: Boolean = false,
     /** the invitation to the Discord server was shown (once) */
     val discordAsked: Boolean = false,
+    /** the update version skipped with "Skip this version" (only used when UpdateConfig.ALLOW_SKIP is on) */
+    val updateSkip: String = "",
     // focus: take away the parts of YouTube that pull you in, one switch each
     val hideThumbs: Boolean = false,
     /** a Short opened on a channel goes on with that channel's Shorts (off: the usual mix) */

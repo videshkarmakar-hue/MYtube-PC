@@ -180,6 +180,18 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
         scope.launch { Remote.refreshClients() }
     }
 
+    /** a newer version of MYtube on GitHub Releases, offered in the update dialog (Windows, data/UpdateConfig) */
+    var update by mutableStateOf<app.mytube.data.UpdateInfo?>(null)
+
+    /** asks GitHub for a newer release, then offers it in the update dialog; quiet when offline, up to date or no installer */
+    suspend fun checkUpdate() {
+        if (!platform.canUpdate) return
+        val info = (runCatching { platform.checkUpdate(installedVersion()) }.getOrNull() as? app.mytube.data.UpdateResult.Available)?.info ?: return
+        if (info.downloadUrl == null && !app.mytube.data.UpdateConfig.ALLOW_GITHUB_REDIRECT) return
+        if (!app.mytube.data.UpdateConfig.REQUIRE_UPDATE && store.settings.value.updateSkip == info.version) return
+        update = info
+    }
+
     /** a Wellbeing reminder on screen (a break, today's amount) */
     var reminder by mutableStateOf<String?>(null)
     /** files picked to import: what they hold, on screen for a yes or no before anything is added (importFiles) */

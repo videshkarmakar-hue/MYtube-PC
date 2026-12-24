@@ -320,7 +320,7 @@ private fun MinimalTabs(tabs: List<Pair<String, String>>, shown: String, onPick:
 
 /** a small pill for the recommendation filters: the chosen one filled with the text colour */
 @Composable
-private fun MinChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun MinChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val shape = Round(50)
     Text(

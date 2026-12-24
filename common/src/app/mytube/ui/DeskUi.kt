@@ -123,9 +123,10 @@ private fun AppState.openSearch(t: String) {
 /**
  * The top bar's search box: typed into where it is, as on YouTube's website. Suggestions and your recent
  * searches drop down under it; Enter or the button searches; on the search page it shows what was searched.
+ * [pill]: the Minimal look's search box, a round box on a quiet surface with the icon always in front.
  */
 @Composable
-fun DeskSearchBox(app: AppState, modifier: Modifier = Modifier) {
+fun DeskSearchBox(app: AppState, modifier: Modifier = Modifier, pill: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val scope = rememberQuietScope()
     val focusManager = LocalFocusManager.current
@@ -159,25 +160,28 @@ fun DeskSearchBox(app: AppState, modifier: Modifier = Modifier) {
         app.searchFor(q, scope)
     }
     Box(modifier) {
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(if (pill) 44.dp else 40.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 // the outline drawn as one smooth line: border() cuts a half-round shape out with a clip, whose edge
                 // isn't smoothed, so the round end came out in steps and gaps
                 Modifier.weight(1f).fillMaxHeight()
-                    .let { m -> val line = if (focused) c.primary else c.outlineVariant; m.drawBehind {
+                    .then(if (pill) Modifier.background(c.surfaceContainerLow, Round(50)) else Modifier)
+                    .let { m -> val line = if (pill) (if (focused) c.onSurfaceVariant else c.outline) else if (focused) c.primary else c.outlineVariant; m.drawBehind {
                         val w = 1.dp.toPx(); val r = size.height / 2 - w / 2
                         val p = androidx.compose.ui.graphics.Path().apply {
                             addRoundRect(androidx.compose.ui.geometry.RoundRect(w / 2, w / 2, size.width - w / 2, size.height - w / 2,
-                                topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(r), bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(r)))
+                                topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(r), bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
+                                topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(if (pill) r else 0f),
+                                bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(if (pill) r else 0f)))
                         }
                         drawPath(p, line, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
                     } }
                     .padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (focused) Icon(Sym.Search.outline, null, Modifier.padding(end = 10.dp).size(20.dp), tint = c.onSurfaceVariant)
+                if (focused || pill) Icon(Sym.Search.outline, null, Modifier.padding(end = 10.dp).size(if (pill) 18.dp else 20.dp), tint = c.onSurfaceVariant)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (text.isEmpty()) Text(tr("Search"), color = c.onSurfaceVariant, maxLines = 1, fontSize = 16.sp)
+                    if (text.isEmpty()) Text(if (pill) tr("Search") + " MYtube..." else tr("Search"), color = c.onSurfaceVariant, maxLines = 1, fontSize = if (pill) 14.sp else 16.sp)
                     BasicTextField(
                         text, { text = it; open = true },
                         Modifier.fillMaxWidth().focusRequester(focus)
@@ -193,7 +197,7 @@ fun DeskSearchBox(app: AppState, modifier: Modifier = Modifier) {
                                 }
                             },
                         singleLine = true,
-                        textStyle = TextStyle(color = c.onSurface, fontSize = 16.sp),
+                        textStyle = TextStyle(color = c.onSurface, fontSize = if (pill) 14.sp else 16.sp),
                         cursorBrush = SolidColor(c.onSurface),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submit(text) }),
@@ -202,8 +206,13 @@ fun DeskSearchBox(app: AppState, modifier: Modifier = Modifier) {
                 if (text.isNotEmpty()) IconButton(onClick = { text = ""; runCatching { focus.requestFocus() } }, modifier = Modifier.size(32.dp)) {
                     Icon(Sym.Close.outline, tr("Clear"), Modifier.size(20.dp))
                 }
+                if (pill) Box(
+                    Modifier.padding(end = 2.dp).size(36.dp).clip(Round(50))
+                        .clickable { if (text.isBlank()) runCatching { focus.requestFocus() } else submit(text) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Sym.ChevronRight.outline, tr("Search"), Modifier.size(18.dp), tint = c.onSurfaceVariant) }
             }
-            Box(
+            if (!pill) Box(
                 Modifier.width(64.dp).fillMaxHeight()
                     // the shape drawn by the background (smooth); the clip only bounds the click's ripple
                     .background(c.surfaceContainerHigh, Round(topEnd = 20.dp, bottomEnd = 20.dp))
@@ -297,7 +306,7 @@ internal fun DeskGuide(app: AppState, cur: Screen, root: Screen?, main: List<Tab
         }
         GuideLine()
         GuideItem(Sym.Settings.outline, tr("Settings"), cur == Screen.Settings || cur is Screen.SettingsPage) { app.go(Screen.Settings) }
-        Text("MYtube $VERSION", fontSize = 12.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 16.dp))
+                        Text("MYtube ${installedVersion()}", fontSize = 12.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 16.dp))
     }
 }
 

@@ -67,6 +67,14 @@ interface Platform {
     /** a share sheet where there is one; false when the link was copied to the clipboard instead */
     fun share(title: String, url: String): Boolean
     fun openExternal(url: String)
+    /** Windows: the app updates itself from the .exe installer of the newest GitHub release (data/UpdateConfig); false elsewhere */
+    val canUpdate: Boolean get() = false
+    /** asks the GitHub release of [installedVersion] for a newer one (desktop, data/UpdateConfig) */
+    suspend fun checkUpdate(installedVersion: String): app.mytube.data.UpdateResult = app.mytube.data.UpdateResult.UpToDate
+    /** downloads the release's installer into the cache folder and checks its SHA-256 when the release has a checksum file; [progress] gets (done, total); the file's path, or null on failure */
+    suspend fun downloadUpdate(info: app.mytube.data.UpdateInfo, progress: (Long, Long) -> Unit): String? = null
+    /** runs the downloaded installer (the app closes first); false when it couldn't start */
+    fun installUpdate(path: String): Boolean = false
     /** a computer: [v] in a window of its own (a middle click on it), this one left as it is; false where there is none */
     fun newWindow(v: app.mytube.engine.Video, queue: List<app.mytube.engine.Video>): Boolean = false
     /** asks where to save [bytes]; calls [done] with true when written */
