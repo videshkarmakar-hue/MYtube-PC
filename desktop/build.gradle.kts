@@ -39,6 +39,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:$okHttpVersion")
     implementation("com.google.code.gson:gson:2.13.2")
+    implementation("org.json:json:20251224")
     // QuickJS, the JavaScript engine SABR runs in (JsSabr)
     implementation("io.github.dokar3:quickjs-kt:1.0.5")
     implementation("io.coil-kt.coil3:coil-compose:3.2.0")
