@@ -18,6 +18,30 @@ fun MandatoryUpdateScreen(
     var progress by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(initialState) {
+        val available = initialState as? UpdateState.Available
+            ?: return@LaunchedEffect
+
+        try {
+            state = UpdateState.Downloading
+
+            val installer = manager.downloadUpdate(
+                available.release
+            ) {
+                progress = it
+            }
+
+            state = UpdateState.Installing
+
+            manager.installUpdate(installer)
+
+        } catch (e: Exception) {
+            state = UpdateState.Failed(
+                e.message ?: "Automatic update failed."
+            )
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
