@@ -38,6 +38,12 @@ fun AutoUpdateScreen(
         }
     }
 
+    LaunchedEffect(result) {
+        if (result is UpdateResult.UpToDate) {
+            onUpdated()
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
