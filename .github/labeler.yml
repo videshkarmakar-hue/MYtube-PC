@@ -1,0 +1,18 @@
+android:
+  - changed-files:
+      - any-glob-to-any-file: "android/**"
+desktop:
+  - changed-files:
+      - any-glob-to-any-file: "desktop/**"
+engine-check:
+  - changed-files:
+      - any-glob-to-any-file: ["common/src/app/mytube/engine/**", "common/jvm/**", "common/sabr/**", "common/ejs/**"]
+translation:
+  - changed-files:
+      - any-glob-to-any-file: "common/src/app/mytube/ui/Strings.kt"
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["**/*.md", "docs/**"]
+ci:
+  - changed-files:
+      - any-glob-to-any-file: ".github/**"

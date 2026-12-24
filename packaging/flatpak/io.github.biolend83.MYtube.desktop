@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MYtube
+GenericName=YouTube client
+Comment=Private YouTube client: no Google account, no ads, no tracking
+Exec=mytube %u
+Icon=io.github.biolend83.MYtube
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=youtube;video;player;subscriptions;
+MimeType=x-scheme-handler/mytube;

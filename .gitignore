@@ -1,0 +1,31 @@
+.gradle/
+build/
+*/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+# libmpv is downloaded separately (see README)
+desktop/resources/windows/*.dll
+*.jks
+*.keystore
+
+# JVM crash logs
+hs_err_pid*.log
+
+# made by CI on macOS from icon.png
+desktop/icon.icns
+
+# made by XcodeGen in CI (ios/app/project.yml)
+ios/app/MYtube.xcodeproj/
+
+# the app CI puts next to the Flatpak manifest
+packaging/flatpak/app/
+packaging/snap/app/
+desktop/resources/macos/
+
+# the built installer (too large for a git repo; CI builds it)
+dist/
+# chat attachments and tool data
+.cloud-attachments/
+.freebuff/
