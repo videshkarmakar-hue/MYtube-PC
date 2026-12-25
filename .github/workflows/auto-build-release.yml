@@ -1,4 +1,4 @@
-name: MYtube-PC Auto Build EXE and Release
+name: MYtube-PC Automatic EXE Release Agent
 
 on:
   push:
@@ -10,16 +10,16 @@ permissions:
   contents: write
 
 concurrency:
-  group: mytube-pc-auto-release
+  group: mytube-pc-release
   cancel-in-progress: false
 
 jobs:
-  build-and-release:
+  build-release:
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: windows-latest
 
     steps:
-      - name: Checkout Source Code
+      - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -38,6 +38,7 @@ jobs:
         shell: powershell
         run: |
           choco install wixtoolset --yes --no-progress
+
           $wix = Get-ChildItem `
             "${env:ProgramFiles(x86)}\WiX Toolset*" `
             -Directory |
@@ -51,12 +52,16 @@ jobs:
           "$($wix.FullName)\bin" |
             Out-File -FilePath $env:GITHUB_PATH -Append
 
-      # 1. Generate next synchronized version (tag-based, so versions never regress)
-      - name: Generate Automatic Version
+      - name: Synchronize New Version
         id: version
         shell: powershell
         run: |
           $file = "gradle.properties"
+
+          if (!(Test-Path $file)) {
+            throw "gradle.properties not found"
+          }
+
           $content = Get-Content $file -Raw
 
           $match = [regex]::Match(
@@ -64,154 +69,140 @@ jobs:
             '(?m)^app\.version=(\d+)\.(\d+)\.(\d+)$'
           )
 
-          if (-not $match.Success) {
-            throw "Could not detect app.version in gradle.properties"
+          if (!$match.Success) {
+            throw "app.version must exist in gradle.properties"
           }
 
-          $baseVersion = $match.Groups[0].Value -replace '^app\.version=', ''
+          $major = [int]$match.Groups[1].Value
+          $minor = [int]$match.Groups[2].Value
+          $patch = [int]$match.Groups[3].Value + 1
 
-          # Read previous GitHub release tags
-          $tags = @(
-            git tag --list "v[0-9]*" |
-            ForEach-Object {
-              if ($_ -match '^v(\d+\.\d+\.\d+)$') { $matches[1] }
-            }
+          $version = "$major.$minor.$patch"
+          $tag = "v$version"
+
+          if (git tag -l $tag) {
+            throw "Release tag $tag already exists"
+          }
+
+          $codeMatch = [regex]::Match(
+            $content,
+            '(?m)^app\.versionCode=(\d+)$'
           )
 
-          $versions = @($baseVersion) + $tags
-          $latest = $versions |
-            Sort-Object { [version]$_ } |
-            Select-Object -Last 1
-
-          $current = [version]$latest
-          $newVersion = "$($current.Major).$($current.Minor).$($current.Build + 1)"
-          $newTag = "v$newVersion"
-
-          if (git tag --list $newTag) {
-            throw "Version tag already exists: $newTag"
+          if (!$codeMatch.Success) {
+            throw "app.versionCode must exist in gradle.properties"
           }
 
-          # Update gradle.properties so the build and repo stay in sync
-          $codeMatch = [regex]::Match($content, '(?m)^app\.versionCode=(\d+)$')
-          $versionCode = if ($codeMatch.Success) { [int]$codeMatch.Groups[1].Value + 1 } else { 1 }
+          $versionCode = [int]$codeMatch.Groups[1].Value + 1
 
-          $content = [regex]::Replace($content, '(?m)^app\.version=.*$', "app.version=$newVersion")
-          $content = [regex]::Replace($content, '(?m)^app\.versionCode=.*$', "app.versionCode=$versionCode")
-          Set-Content $file $content -NoNewline
+          $content = [regex]::Replace(
+            $content,
+            '(?m)^app\.version=.*$',
+            "app.version=$version"
+          )
 
-          "VERSION=$newVersion" | Out-File $env:GITHUB_OUTPUT -Append
-          "TAG=$newTag" | Out-File $env:GITHUB_OUTPUT -Append
-          "VERSION_CODE=$versionCode" | Out-File $env:GITHUB_OUTPUT -Append
+          $content = [regex]::Replace(
+            $content,
+            '(?m)^app\.versionCode=.*$',
+            "app.versionCode=$versionCode"
+          )
 
-          Write-Host "New Application Version: $newVersion"
-          Write-Host "New GitHub Tag: $newTag"
+          [System.IO.File]::WriteAllText(
+            (Resolve-Path $file),
+            $content,
+            [System.Text.UTF8Encoding]::new($false)
+          )
 
-      # 2. Verify required Windows dependency
-      - name: Verify Windows Resources
-        shell: powershell
-        run: |
-          if (!(Test-Path "desktop/resources/windows/libmpv-2.dll")) {
-            throw "Missing libmpv-2.dll. Add this Windows dependency to Git LFS before building."
-          }
+          "APP_VERSION=$version" >> $env:GITHUB_OUTPUT
+          "VERSION_CODE=$versionCode" >> $env:GITHUB_OUTPUT
 
-      # 3. Fresh clean EXE build
-      - name: Clean Previous Build
+          Write-Host "New release: $tag"
+          Write-Host "Version code: $versionCode"
+
+      - name: Clean Previous Builds
         shell: powershell
         run: |
           .\gradlew.bat --no-daemon clean
 
       - name: Build Fresh Windows EXE Installer
         shell: powershell
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
           .\gradlew.bat --no-daemon `
-            -Papp.version="$env:VERSION" `
             :desktop:packageReleaseExe
 
-      # 4. Collect installer
-      - name: Collect EXE Installer
+      - name: Prepare Release EXE
         shell: powershell
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          $files = Get-ChildItem `
-            "desktop/build/compose/binaries" `
-            -Recurse -Filter "*.exe" -File |
-            Where-Object {
-              $_.FullName -match '[\\/](main|main-release)[\\/]exe[\\/]'
-            }
+          $version = "${{ steps.version.outputs.APP_VERSION }}"
 
-          if (!$files -or $files.Count -eq 0) {
-            throw "No Windows EXE installer found!"
+          $files = @(
+            Get-ChildItem `
+              "desktop/build/compose/binaries" `
+              -Recurse -Filter "*.exe"
+          )
+
+          if ($files.Count -eq 0) {
+            throw "No EXE installer generated. Release cancelled."
           }
 
-          New-Item -ItemType Directory -Force -Path "release-assets" | Out-Null
+          New-Item -ItemType Directory `
+            -Force -Path "release-assets" | Out-Null
 
-          $installer = $files | Sort-Object Length -Descending | Select-Object -First 1
-          $name = "MYtube-PC-v$env:VERSION-Setup.exe"
+          $source = $files |
+            Sort-Object Length -Descending |
+            Select-Object -First 1
 
-          Copy-Item $installer.FullName "release-assets/$name"
-          Write-Host "Installer collected: $name"
+          $destination = "release-assets/MYtube-PC-v$version-Setup.exe"
 
-      # 5. Generate SHA256 checksums
-      - name: Generate SHA256 Checksums
+          Copy-Item $source.FullName $destination
+
+          if ((Get-Item $destination).Length -lt 1MB) {
+            throw "EXE file is unexpectedly small."
+          }
+
+          Write-Host "Installer ready: $destination"
+
+      - name: Commit Version and Create Sync Tag
+        id: git
         shell: powershell
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          $exe = Get-ChildItem "release-assets" -Filter "*.exe" | Select-Object -First 1
-          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          $version = "${{ steps.version.outputs.APP_VERSION }}"
+          $tag = "v$version"
 
-          "$hash  $($exe.Name)" | Out-File "release-assets/SHA256SUMS.txt" -Encoding ascii
-          $hash | Out-File "release-assets/MYtube-PC.exe.sha256" -Encoding ascii
-
-      # 6. Commit the new version back to main and tag it
-      - name: Commit Synchronized Version
-        shell: powershell
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          TAG: ${{ steps.version.outputs.TAG }}
-        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add gradle.properties
-          git commit -m "chore: release $env:TAG [skip ci]"
-          git tag $env:TAG
+
+          git commit -m "chore: synchronize release $tag [skip ci]"
+
+          git tag -a $tag -m "MYtube-PC $tag"
+
           git push origin HEAD:main
-          git push origin $env:TAG
+          git push origin $tag
 
-      # 7. Publish release
-      - name: Publish GitHub Release
+          "TAG=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Publish EXE to GitHub Releases
         shell: powershell
         env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          TAG: ${{ steps.version.outputs.TAG }}
-          SOURCE_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$env:TAG" `
-            release-assets/* `
-            --repo "$env:GITHUB_REPOSITORY" `
-            --title "MYtube-PC v$env:VERSION" `
-            --target "$env:SOURCE_SHA" `
-            --generate-notes
+          $version = "${{ steps.version.outputs.APP_VERSION }}"
+          $tag = "${{ steps.git.outputs.TAG }}"
 
-          if ($LASTEXITCODE -ne 0) {
-            throw "GitHub Release publishing failed!"
-          }
+          $exe = Get-ChildItem "release-assets" -Filter "*.exe" | Select-Object -First 1
 
-      - name: Automatic Release Summary
-        shell: powershell
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          TAG: ${{ steps.version.outputs.TAG }}
-        run: |
-          "## MYtube-PC Automatic Release" >> $env:GITHUB_STEP_SUMMARY
-          "" >> $env:GITHUB_STEP_SUMMARY
-          "- Version: $env:VERSION" >> $env:GITHUB_STEP_SUMMARY
-          "- Tag: $env:TAG" >> $env:GITHUB_STEP_SUMMARY
-          "- Platform: Windows x64" >> $env:GITHUB_STEP_SUMMARY
-          "- Build: Fresh EXE installer" >> $env:GITHUB_STEP_SUMMARY
-          "- Release: https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG" >> $env:GITHUB_STEP_SUMMARY
+          gh release create $tag $exe.FullName `
+            --title "MYtube-PC $tag" `
+            --generate-notes `
+            --latest
+
+          Write-Host "Release published: $tag"
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MYtube-PC-Windows-${{ steps.version.outputs.APP_VERSION }}
+          path: release-assets/*.exe
+          retention-days: 30
