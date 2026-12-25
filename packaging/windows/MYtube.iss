@@ -1,11 +1,11 @@
 ; MYtube Windows wizard installer (Inno Setup 6).
-; Build: .\build-wizard-installer.ps1  (or by hand: ISCC.exe /DAppVersion=1.0.4 packaging\windows\MYtube.iss)
+; Build: .\build-wizard-installer.ps1  (or by hand: ISCC.exe /DAppVersion=1.0.5 packaging\windows\MYtube.iss)
 ; The app image it packs is jpackage's, from :desktop:createDistributable
 ; (desktop\build\compose\binaries\main\app\MYtube: MYtube.exe + app\ + runtime\,
 ; JRE and libmpv included, so the other PC needs no Java and no admin rights.)
 
 #ifndef AppVersion
-  #define AppVersion "1.0.4"
+  #define AppVersion "1.0.5"
 #endif
 #ifndef AppSourceDir
   #define AppSourceDir "..\..\desktop\build\compose\binaries\main\app\MYtube"

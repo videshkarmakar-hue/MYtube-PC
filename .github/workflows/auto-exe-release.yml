@@ -1,0 +1,208 @@
+name: MYtube PC - Automatic EXE Build & Release
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - ".github/workflows/auto-exe-release.yml"
+
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mytube-auto-release
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    name: Build Fresh Windows EXE & Publish
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+          token: ${{ github.token }}
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install WiX Toolset 3.14
+        shell: pwsh
+        run: |
+          choco install wixtoolset --version=3.14.1 -y --no-progress
+
+          $wix = Get-ChildItem `
+            "${env:ProgramFiles(x86)}\WiX Toolset*" `
+            -Directory |
+            Sort-Object Name -Descending |
+            Select-Object -First 1
+
+          if (-not $wix) {
+            throw "WiX Toolset 3.14 installation not found."
+          }
+
+          "$($wix.FullName)\bin" |
+            Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Calculate Next Version
+        id: version
+        shell: pwsh
+        run: |
+          git fetch --tags --force
+
+          $propertyFile = "gradle.properties"
+          $content = Get-Content $propertyFile -Raw
+
+          if ($content -notmatch '(?m)^app\.version=(\d+)\.(\d+)\.(\d+)\s*$') {
+            throw "Could not find app.version in gradle.properties"
+          }
+
+          $base = [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])"
+          $latest = $base
+
+          $tags = git tag --list "v*" --sort=-version:refname
+
+          foreach ($tag in $tags) {
+            if ($tag -match '^v(\d+)\.(\d+)\.(\d+)$') {
+              $candidate = [version]("$($Matches[1]).$($Matches[2]).$($Matches[3])")
+              if ($candidate -gt $latest) {
+                $latest = $candidate
+              }
+            }
+          }
+
+          $next = [version]::new(
+            $latest.Major,
+            $latest.Minor,
+            ($latest.Build + 1)
+          )
+
+          $version = $next.ToString()
+          $tag = "v$version"
+
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "TAG=$tag" >> $env:GITHUB_ENV
+
+          Write-Host "Next version: $version"
+          Write-Host "Release tag: $tag"
+
+      - name: Clean Previous Build
+        shell: pwsh
+        run: |
+          .\gradlew.bat --no-daemon clean
+
+      - name: Build Fresh Production EXE
+        shell: pwsh
+        run: |
+          .\gradlew.bat --no-daemon `
+            -Papp.version="$env:VERSION" `
+            :desktop:packageReleaseExe
+
+      - name: Verify EXE Installer
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem `
+            "desktop/build/compose/binaries/main-release/exe" `
+            -Filter "*.exe" -Recurse -File
+
+          if (!$files -or $files.Count -eq 0) {
+            throw "EXE installer was not generated!"
+          }
+
+          New-Item -ItemType Directory `
+            -Force "release-assets" | Out-Null
+
+          foreach ($file in $files) {
+            Copy-Item $file.FullName `
+              "release-assets/MYtube-PC-$env:VERSION-Setup.exe"
+          }
+
+          $out = Get-Item "release-assets/MYtube-PC-$env:VERSION-Setup.exe"
+          if ($out.Length -lt 1MB) {
+            throw "EXE installer is unexpectedly small."
+          }
+
+          Get-ChildItem "release-assets"
+
+      - name: Generate SHA256 Checksum
+        shell: pwsh
+        run: |
+          $file = Get-ChildItem "release-assets" -Filter "*.exe" |
+            Select-Object -First 1
+
+          if (!$file) {
+            throw "Missing EXE installer!"
+          }
+
+          $hash = Get-FileHash $file.FullName -Algorithm SHA256
+
+          "$($hash.Hash.ToLower())  $($file.Name)" |
+            Out-File "release-assets/MYtube-PC.exe.sha256" -Encoding ascii
+
+          "$($hash.Hash.ToLower())  $($file.Name)" |
+            Out-File "release-assets/SHA256SUMS.txt" -Encoding ascii
+
+      - name: Sync Version Into Repository
+        shell: pwsh
+        run: |
+          $file = "gradle.properties"
+          $content = Get-Content $file -Raw
+
+          $content = [regex]::Replace(
+            $content,
+            '(?m)^app\.version=.*$',
+            "app.version=$env:VERSION"
+          )
+
+          [System.IO.File]::WriteAllText(
+            (Resolve-Path $file),
+            $content,
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add gradle.properties
+          git commit -m "chore: release MYtube PC v$env:VERSION [skip ci]"
+
+          git tag -a "$env:TAG" -m "MYtube PC $env:TAG"
+
+          git push origin HEAD:main
+          git push origin "$env:TAG"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $assets = @(Get-ChildItem "release-assets" -File | ForEach-Object { $_.FullName })
+
+          gh release create "$env:TAG" @assets `
+            --repo "$env:GITHUB_REPOSITORY" `
+            --title "MYtube PC v$env:VERSION" `
+            --generate-notes `
+            --latest
+
+      - name: Release Summary
+        shell: pwsh
+        run: |
+          "## MYtube PC Automatic Release" >> $env:GITHUB_STEP_SUMMARY
+          "- Version: $env:VERSION" >> $env:GITHUB_STEP_SUMMARY
+          "- Tag: $env:TAG" >> $env:GITHUB_STEP_SUMMARY
+          "- Build: Fresh Windows EXE" >> $env:GITHUB_STEP_SUMMARY
+          "- SHA256: Generated" >> $env:GITHUB_STEP_SUMMARY
+          "- Release: https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG" >> $env:GITHUB_STEP_SUMMARY

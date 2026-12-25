@@ -198,7 +198,7 @@ fun App(app: AppState) {
                         ) {
                             BetaGate { when {
                                 settings.lang.isEmpty() -> LanguagePicker(app)
-                                !settings.welcomed && app.store.lib.value.subs.isEmpty() -> Welcome(app)
+                                !settings.welcomed -> FirstRun(app)
                                 app.pip -> Box(Modifier.fillMaxSize().background(Color.Black)) {
                                     app.player.View(Modifier.fillMaxSize())
                                 }
