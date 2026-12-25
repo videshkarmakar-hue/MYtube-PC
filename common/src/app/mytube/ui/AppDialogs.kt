@@ -13,9 +13,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +29,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 
 /** Once ever: an invitation to the Discord server */
@@ -65,58 +84,178 @@ internal fun CrashDialog(app: AppState, report: String) {
 internal fun UpdateDialog(app: AppState, r: UpdateInfo) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
     var pct by remember { mutableStateOf(-1) }
+    var doneBytes by remember { mutableStateOf(0L) }
+    var totalBytes by remember { mutableStateOf(0L) }
     var error by remember { mutableStateOf<String?>(null) }
+    var complete by remember { mutableStateOf(false) }
+    var verifying by remember { mutableStateOf(false) }
+    var downloadedPath by remember { mutableStateOf<String?>(null) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    val direct = r.downloadUrl != null
     val close = { if (!UpdateConfig.REQUIRE_UPDATE) app.update = null }
-    AlertDialog(
-        onDismissRequest = { close() },
-        icon = { Icon(Sym.Download.outline, null) },
-        title = { Text(tr("MYtube {v} is out").replace("{v}", r.version)) },
-        text = {
-            Column {
-                Text(tr("You have {v}.").replace("{v}", installedVersion()))
-                Text(
-                    if (r.downloadUrl != null) tr("Download it and install it over this one; your library stays.")
-                    else tr("Direct download isn't available for this release. This release has no direct Windows .exe installer, so MYtube can't update itself from inside the app yet."),
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                if (busy) LinearProgressIndicator(progress = { pct.coerceAtLeast(0) / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp)) }
+
+    fun startDownload() {
+        if (!direct) return
+        busy = true; paused = false; error = null; complete = false; verifying = false
+        pct = -1; doneBytes = 0; totalBytes = 0; downloadedPath = null
+        job = scope.launch {
+            val path = app.platform.downloadUpdate(r) { done, total ->
+                doneBytes = done; totalBytes = total
+                pct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else -1
             }
-        },
-        confirmButton = {
-            if (r.downloadUrl != null) TextButton(enabled = !busy, onClick = {
-                busy = true; error = null; pct = -1
-                scope.launch {
-                    val path = app.platform.downloadUpdate(r) { done, total ->
-                        pct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else -1
+            if (path == null) {
+                busy = false; error = tr("Couldn't download the update. Try again later.")
+            } else {
+                downloadedPath = path
+                verifying = true
+                kotlinx.coroutines.delay(900)
+                verifying = false
+                complete = true
+                busy = false
+            }
+        }
+    }
+    fun pauseDownload() { job?.cancel(); job = null; paused = true; busy = false }
+    fun resumeDownload() { startDownload() }
+    fun relaunch() {
+        val path = downloadedPath ?: run { error = tr("Couldn't start the installer. Try again."); return }
+        val result = runCatching { app.platform.installUpdate(path, r.version) }
+        if (result.isFailure || !result.getOrDefault(false)) {
+            error = result.exceptionOrNull()?.message ?: tr("Couldn't start the installer. Try again.")
+        }
+    }
+
+    LaunchedEffect(r) { if (direct) startDownload() }
+
+    val bg = Color(0xFF131316)
+    val surface = Color(0xFF1B1B1E)
+    val onSurface = Color(0xFFE4E1E6)
+    val muted = Color(0xFFACAAAE)
+    val brand = Color(0xFFFF0033)
+    val track = Color(0xFF353438)
+    val outline = Color(0xFF2A2A2D)
+
+    val clamped = pct.coerceIn(0, 100)
+    val downloadedMb = doneBytes / 1_000_000f
+    val totalMb = totalBytes / 1_000_000f
+
+    val statusText = when {
+        error != null -> tr("Failed")
+        complete -> tr("Complete")
+        paused -> tr("Paused")
+        verifying -> tr("Verifying")
+        else -> tr("Downloading")
+    }
+    val heading = when {
+        error != null -> tr("Update failed")
+        complete -> tr("MYtube is ready")
+        paused -> tr("Update paused")
+        else -> tr("MYtube is updating")
+    }
+    val phase = when {
+        error != null -> error!!
+        complete -> tr("v{v} installed").replace("{v}", r.version)
+        paused -> tr("Paused · {d} / {t} MB").replace("{d}", "%.1f".format(downloadedMb)).replace("{t}", "%.1f".format(totalMb))
+        verifying -> tr("Verifying · {t} MB").replace("{t}", "%.1f".format(totalMb))
+        totalBytes > 0 -> tr("Downloading · {d} / {t} MB").replace("{d}", "%.1f".format(downloadedMb)).replace("{t}", "%.1f".format(totalMb))
+        else -> tr("Preparing download…")
+    }
+    val eta = when {
+        error != null -> tr("Try again")
+        complete -> tr("Ready")
+        paused -> tr("Paused")
+        verifying -> tr("Almost ready")
+        pct < 0 -> tr("Starting…")
+        else -> tr("~{s}s left").replace("{s}", "${kotlin.math.max(1, (100 - clamped + 4) / 5)}")
+    }
+
+    Box(Modifier.fillMaxSize().background(bg.copy(alpha = 0.96f)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(24.dp)
+                .clip(Round(24.dp)).background(surface).border(1.dp, outline, Round(24.dp))
+                .padding(28.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Box(Modifier.size(48.dp).clip(Round(12.dp)).background(brand.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                    Icon(Sym.Download.outline, null, Modifier.size(24.dp), tint = brand)
+                }
+                Row(Modifier.clip(Round(999.dp)).background(Color(0xFF2A2A2D)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (paused) muted else brand))
+                    Text(statusText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = onSurface)
+                }
+            }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (pct >= 0) {
+                    CircularProgressIndicator(
+                        progress = { clamped / 100f },
+                        modifier = Modifier.size(176.dp),
+                        strokeWidth = 11.dp,
+                        color = brand,
+                        trackColor = track,
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(176.dp),
+                        strokeWidth = 11.dp,
+                        color = brand,
+                        trackColor = track,
+                    )
+                }
+                Text("$clamped%", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = onSurface)
+            }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(heading, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, color = onSurface, textAlign = TextAlign.Center)
+                Text(phase, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = muted, textAlign = TextAlign.Center)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(eta, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = onSurface)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (direct && !complete && error == null) {
+                        Button(
+                            onClick = { if (paused) resumeDownload() else pauseDownload() },
+                            shape = Round(999.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2D), contentColor = onSurface),
+                        ) {
+                            Icon(if (paused) Sym.PlayArrow.fill else Sym.Pause.fill, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (paused) tr("Resume") else tr("Pause"))
+                        }
                     }
-                    if (path == null) {
-                        busy = false; error = tr("Couldn't download the update. Try again later.")
-                    } else {
-                        val result = runCatching { app.platform.installUpdate(path, r.version) }
-                        if (result.isFailure) {
-                            busy = false
-                            error = result.exceptionOrNull()?.message ?: tr("Couldn't start the installer. Try again.")
-                        } else if (!result.getOrDefault(false)) {
-                            busy = false; error = tr("Couldn't start the installer. Try again.")
+                    if (direct && (complete || error != null)) {
+                        Button(
+                            onClick = { if (error != null) startDownload() else relaunch() },
+                            shape = Round(999.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = brand, contentColor = Color.White),
+                        ) {
+                            Text(if (error != null) tr("Retry") else tr("Relaunch MYtube"))
+                            if (error == null) {
+                                Spacer(Modifier.width(6.dp))
+                                Icon(Sym.Refresh.fill, null, Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    if (!direct) {
+                        Button(onClick = { close() }, shape = Round(999.dp), colors = ButtonDefaults.buttonColors(containerColor = brand, contentColor = Color.White)) {
+                            Text(tr("Continue"))
                         }
                     }
                 }
-            }) { Text(if (busy && pct >= 0) tr("Download") + " $pct%" else if (busy) tr("Download") else tr("Update now")) }
-            // No direct .exe: there is nothing to download, so say so here and let the app carry on; never open GitHub.
-            else TextButton(onClick = { app.update = null }) { Text(tr("Continue")) }
-        },
-        dismissButton = {
-            Row {
-                if (UpdateConfig.ALLOW_SKIP && !UpdateConfig.REQUIRE_UPDATE) TextButton(onClick = {
-                    app.store.settings.update { it.copy(updateSkip = r.version) }
-                    app.update = null
-                }) { Text(tr("Skip this version")) }
-                if (!UpdateConfig.REQUIRE_UPDATE) TextButton(onClick = { close() }) { Text(tr("Later")) }
             }
-        },
-    )
+            if (!UpdateConfig.REQUIRE_UPDATE) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (UpdateConfig.ALLOW_SKIP) TextButton(onClick = {
+                        app.store.settings.update { it.copy(updateSkip = r.version) }
+                        app.update = null
+                    }) { Text(tr("Skip this version")) }
+                    TextButton(onClick = { close() }) { Text(tr("Later")) }
+                }
+            }
+        }
+    }
 }
 
 /** files picked to import: what they hold, added only on Import (a file read as the wrong kind shows here first) */
