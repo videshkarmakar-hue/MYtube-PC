@@ -100,24 +100,26 @@ fun VideoCard(v: Video, app: AppState, queue: List<Video> = emptyList(), earlier
 
 /** Compact row: small thumbnail on the left (related videos, playlists, history). */
 @Composable
-fun VideoRow(v: Video, app: AppState, queue: List<Video> = emptyList(), earlier: List<Video> = emptyList(), extra: List<Pair<String, () -> Unit>> = emptyList(), thumbWidth: Dp = 168.dp, big: Boolean = false, onClick: (() -> Unit)? = null) {
+fun VideoRow(v: Video, app: AppState, queue: List<Video> = emptyList(), earlier: List<Video> = emptyList(), extra: List<Pair<String, () -> Unit>> = emptyList(), thumbWidth: Dp = 168.dp, big: Boolean = false, compact: Boolean = false, onClick: (() -> Unit)? = null) {
     if (app.dismissed(v)) return
     if (!app.kidsAllow(v.channelId)) return
     val calm = app.store.settings.value.calm
     val menu = remember { mutableStateOf(false) }
-    // a narrow column (a small window, a split screen): the picture gives way so the title stays readable
-    androidx.compose.foundation.layout.BoxWithConstraints { val tw = minOf(thumbWidth, maxWidth * 0.42f)
+    // a narrow column (a small window, split screen, the queue box): the picture gives way so the title stays readable
+    androidx.compose.foundation.layout.BoxWithConstraints { val tw = minOf(thumbWidth, maxWidth * if (compact) 0.38f else 0.42f)
     Row(
-        Modifier.fillMaxWidth().let { if (onClick == null) it.warmOnPress(app, v) else it }.tvClickable(Round(16.dp), onLongClick = { menu.value = true }) { if (onClick != null) onClick() else app.watch(v, queue, before = earlier) }.padding(horizontal = 12.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().let { if (onClick == null) it.warmOnPress(app, v) else it }.tvClickable(Round(if (compact) 12.dp else 16.dp), onLongClick = { menu.value = true }) { if (onClick != null) onClick() else app.watch(v, queue, before = earlier) }
+            .padding(horizontal = if (compact) 4.dp else 12.dp, vertical = if (compact) 4.dp else 6.dp),
     ) {
         // big: YouTube's search results on a computer, a large picture and a larger title beside it
-        if (!app.store.settings.value.hideThumbs) Thumb(v, app, Modifier.width(tw), rounded = if (big) 20 else 14)
-        Column(Modifier.weight(1f).padding(start = if (big) 16.dp else 12.dp, top = 2.dp)) {
+        if (!app.store.settings.value.hideThumbs) Thumb(v, app, Modifier.width(tw), rounded = if (big) 20 else if (compact) 8 else 14)
+        Column(Modifier.weight(1f).padding(start = if (big) 16.dp else if (compact) 8.dp else 12.dp, top = if (compact) 0.dp else 2.dp)) {
             val title = titleOf(v, app)
             if (big) Text(title, fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            else if (compact) Text(title, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             else Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(v.details(app, calm), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (compact) 2.dp else 4.dp))
         }
         VideoMenu(v, app, extra, openState = menu)
     }

@@ -111,6 +111,9 @@ internal fun WatchMinimal(app: AppState) {
     val theater = theaterOn && !app.platform.touch && !app.platform.tv
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val tallest = maxHeight * 0.78f
+        // the Up Next column grows with the window (never so narrow that its rows are crushed, never so wide
+        // that it squeezes the player); the video's side keeps the rest
+        val sideW = (maxWidth * 0.32f).coerceIn(300.dp, 360.dp)
         val ratio = streamRatio(pb.stream)
         val mainList = rememberLazyListState()
         Column(Modifier.fillMaxSize()) {
@@ -183,7 +186,7 @@ internal fun WatchMinimal(app: AppState) {
                         }
                     }
                 }
-                if (hasRelated) MinimalSide(app, v, filter) { filter = it }
+                if (hasRelated) MinimalSide(app, v, filter, { filter = it }, Modifier.width(sideW).fillMaxHeight())
             }
         }
     }
@@ -423,9 +426,31 @@ private fun tasteScore(store: Store, v: Video): Double {
     return (t.ch[v.channelId] ?: 0.0) * 0.5 + 0.6 * kw + sub
 }
 
-/** the right column: All / Related / For You chips over the list; the queue's own box stays at the top */
+/** All / Related / For You as the Material 3 segmented pill bar (the Up Next card header carries it when boxed) */
 @Composable
-private fun MinimalSide(app: AppState, v: Video, filter: String, onFilter: (String) -> Unit) {
+internal fun QueueFilterBar(filter: String, onFilter: (String) -> Unit, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().clip(Round(50)).background(c.surfaceContainerHighest).padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for ((key, label) in listOf("all" to tr("All"), "related" to tr("Related"), "foryou" to tr("For You"))) {
+            val on = key == filter
+            Box(
+                Modifier.weight(1f).height(30.dp).clip(Round(50)).then(if (on) Modifier.background(c.onSurface) else Modifier)
+                    .tvClickable(Round(50), sink = 0.95f) { onFilter(key) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, color = if (on) c.surface else c.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+            }
+        }
+    }
+}
+
+/** the right column: the Up Next card (which carries the All / Related / For You pills) over the related videos */
+@Composable
+private fun MinimalSide(app: AppState, v: Video, filter: String, onFilter: (String) -> Unit, modifier: Modifier = Modifier) {
     val pb = app.playback
     val set = app.store.settings.value
     val sideList = rememberLazyListState()
@@ -443,18 +468,20 @@ private fun MinimalSide(app: AppState, v: Video, filter: String, onFilter: (Stri
         filter == "foryou" -> videos.sortedByDescending { tasteScore(app.store, it) }
         else -> items
     }
-    Column(Modifier.width(320.dp).fillMaxHeight().padding(top = 16.dp)) {
-        if (!set.hideRelated) Row(Modifier.padding(start = 8.dp, end = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MinChip(tr("All"), filter == "all") { onFilter("all") }
-            MinChip(tr("Related"), filter == "related") { onFilter("related") }
-            MinChip(tr("For You"), filter == "foryou") { onFilter("foryou") }
-        }
+    Column(modifier.fillMaxHeight().padding(top = 16.dp)) {
+        // without a queue box (just recommendations) the filter still sits above the list; with one, the box's header carries it
+        if (!boxed && !set.hideRelated) QueueFilterBar(filter, onFilter, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp).let { if (!app.platform.touch) it.scrollBar(sideList) else it },
+            Modifier.weight(1f).fillMaxWidth().padding(top = if (boxed) 0.dp else 8.dp).let { if (!app.platform.touch) it.scrollBar(sideList) else it },
             state = sideList,
-            contentPadding = PaddingValues(start = 8.dp, end = 20.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp + BAR_ROOM, top = 4.dp, bottom = 32.dp),
         ) {
-            if (boxed) item(key = "list") { ListBox(app, 144.dp, 480.dp) }
+            if (boxed) item(key = "list") {
+                ListBox(app, 96.dp, 480.dp,
+                    filter = if (set.hideRelated) null else filter,
+                    onFilter = if (set.hideRelated) null else onFilter,
+                    compact = true)
+            }
             if (!set.hideRelated) {
                 if (pages == null) {
                     // the watch page didn't load, also after YouTube's own retries: a tap asks again, instead of grey rows for good
