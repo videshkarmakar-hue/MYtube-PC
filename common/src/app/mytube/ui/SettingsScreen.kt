@@ -75,7 +75,7 @@ val UNDER_PARTS = listOf(
     "description" to "Description",
 )
 
-const val VERSION = "1.0.7"
+const val VERSION = "1.0.8"
 
 /** the version of this build: the one jpackage put in, or [VERSION] when running from Gradle or on a phone */
 fun installedVersion(): String = System.getProperty("jpackage.app-version")?.takeIf { it.isNotBlank() } ?: VERSION
