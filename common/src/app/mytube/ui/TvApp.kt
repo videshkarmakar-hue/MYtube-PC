@@ -225,6 +225,7 @@ fun TvApp(app: AppState) {
                             is Screen.SettingsPage -> TvPage(catTitleOf(cur.key)) { SettingsPageScreen(app, cur.key) }
                             Screen.Stats -> TvPage(tr("Watch time")) { StatsScreen(app) }
                             Screen.Recommended -> TvPage(tr("Recommended for you")) { TvRecommended(app) }
+                            Screen.DeveloperCredit -> TvPage(tr("Developer credit")) { DeveloperCreditScreen(app) }
                         }
                     }
                 }

@@ -517,6 +517,7 @@ internal fun Shell(app: AppState) {
                         if (app.playback.video?.id == last.id) app.go(Screen.Watch(last.id)) else app.watch(last)
                     }
                     SmallRailItem(Sym.Settings.outline, tr("Settings"), cur == Screen.Settings) { app.go(Screen.Settings) }
+                    SmallRailItem(Sym.Info.outline, tr("Credit"), cur == Screen.DeveloperCredit) { app.go(Screen.DeveloperCredit) }
                     // the video page has no top bar, so search sits here too
                     if (!showTop) SmallRailItem(Sym.Search.outline, tr("Search"), cur is Screen.Search) { app.go(Screen.Search()) }
                 }
@@ -590,6 +591,7 @@ internal fun Shell(app: AppState) {
                         Screen.Recommended -> HomeScreen(app)
                         Screen.Notifications -> NotificationsScreen(app)
                         Screen.Perks -> PerksScreen(app)
+                        Screen.DeveloperCredit -> DeveloperCreditScreen(app)
                     } }
                   }
                 }

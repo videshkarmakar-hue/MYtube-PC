@@ -159,6 +159,7 @@ internal fun MinimalGuide(app: AppState, cur: Screen, root: Screen?) {
             }
             MinNavLine()
             MinNavRow(tr("Settings"), Sym.Settings.outline, cur == Screen.Settings || cur is Screen.SettingsPage) { app.go(Screen.Settings) }
+            MinNavRow(tr("Developer credit"), Sym.Info.outline, cur == Screen.DeveloperCredit) { app.go(Screen.DeveloperCredit) }
             Text("© Crafted By VIDESH KARMAKAR", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = c.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 32.dp))
         }

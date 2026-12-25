@@ -70,6 +70,8 @@ sealed interface Screen {
     data object Notifications : Screen
     /** what a paid YouTube plan sells and MYtube does for free, each with its switch */
     data object Perks : Screen
+    /** the developer credit page, from the side menu (ui/DeveloperCredits.kt) */
+    data object DeveloperCredit : Screen
 }
 
 /** the screens a tab opens: going to one starts over from it (Music and Live are tabs at the top on phones) */
