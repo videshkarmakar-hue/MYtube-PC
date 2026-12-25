@@ -386,7 +386,20 @@ internal fun ListBox(app: AppState, thumb: Dp, maxHeight: Dp) {
     val shape = Round(12.dp)
     val state = rememberLazyListState()
     val scope = rememberQuietScope()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(shape).border(1.dp, c.outlineVariant, shape)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        // Filter chips (visual; All selected)
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (f in listOf("All", "Related", "For You")) {
+                val selected = f == "All"
+                Box(Modifier.height(36.dp).clip(Round(18.dp))
+                    .background(if (selected) c.onSurface else c.surfaceContainerHigh)
+                    .clickable { }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    Text(f, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                        color = if (selected) c.surface else c.onSurface)
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, c.outlineVariant, shape).background(c.surfaceContainerLow)) {
         // the header in a box colour of its own (the description's), as YouTube's: it sets the box apart from the page
         Row(Modifier.fillMaxWidth().background(c.surfaceContainer).clickable { open = !open }.padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -487,7 +500,7 @@ internal fun ListBox(app: AppState, thumb: Dp, maxHeight: Dp) {
                         .zIndex(if (dy != 0f) 1f else if (at == -1 && neon) -1f else 0f).graphicsLayer { translationY = dy }
                         // the one playing: in a frame of neon light, with room round it for the frame (the picture used
                         // to stand on its line), its glow reaching under the rows beside it; Neon frame off: tinted
-                        .then(if (at != -1) Modifier else if (neon) Modifier.neonFrame(app).padding(12.dp) else Modifier.background(c.primary.copy(alpha = 0.12f))),
+                        .then(if (at != -1) Modifier else if (neon) Modifier.neonFrame(app).padding(12.dp) else Modifier.clip(Round(12.dp)).background(c.primary.copy(alpha = 0.12f)).border(1.dp, c.primary.copy(alpha = 0.35f), Round(12.dp))),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // its number in the list, ▶ for the one playing
@@ -519,6 +532,7 @@ internal fun ListBox(app: AppState, thumb: Dp, maxHeight: Dp) {
                     else Spacer(Modifier.width(8.dp))
                 }
             }
+        }
         }
     }
 }
