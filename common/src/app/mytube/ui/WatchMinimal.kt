@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import app.mytube.data.Store
 import app.mytube.engine.Channel
 import app.mytube.engine.Comment
+import app.mytube.engine.Chapter
 import app.mytube.engine.Dislikes
 import app.mytube.engine.Item
 import app.mytube.engine.Playlist
@@ -361,40 +362,51 @@ private fun MinimalDescription(app: AppState, v: Video) {
             Modifier.fillMaxWidth().let { if (open) it else it.clickable { open = true } }.padding(20.dp),
         ) {
             if (line.isNotEmpty() || quality.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(line, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false))
-                Spacer(Modifier.weight(1f))
-                if (quality.isNotEmpty()) Text(quality, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.onSurfaceVariant,
-                    fontFamily = FontFamily.Monospace, maxLines = 1, modifier = Modifier.padding(start = 12.dp))
+                Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (line.isNotEmpty()) Text(line, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (quality.isNotEmpty()) Text(quality, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace, maxLines = 1)
+                }
+                Spacer(Modifier.width(16.dp))
+                // the red play badge and the channel name, as the mock
+                Box(Modifier.size(width = 24.dp, height = 16.dp).clip(Round(6.dp)).background(c.primary)) {
+                    Icon(Sym.PlayArrow.fill, null, Modifier.size(13.dp), tint = c.onPrimary)
+                }
+                Text("MYtube", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = c.onSurfaceVariant)
             }
             if (desc.isNotEmpty()) {
                 if (!open) {
                     // its links already marked, as on YouTube's website; a click beside them opens the rest
                     LinkedText(desc, app, Modifier.fillMaxWidth().padding(top = 12.dp), maxLines = 3, onTime = { s -> app.player.seekTo(s * 1000L) })
-                    Text(tr("...more"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                    Box(
+                        Modifier.padding(top = 8.dp).clip(Round(50)).background(c.surfaceContainerHighest)
+                            .tvClickable(Round(50), sink = 0.95f) { open = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(tr("...more"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = c.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
                 } else {
                     SelectionContainer {
                         LinkedText(desc, app, Modifier.fillMaxWidth().padding(top = 12.dp), onTime = { s -> app.player.seekTo(s * 1000L) })
                     }
-                    Text(tr("Show less"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 12.dp).clip(Round(6.dp)).clickable { open = false }.padding(vertical = 2.dp))
+                    Box(
+                        Modifier.padding(top = 12.dp).clip(Round(50)).background(c.surfaceContainerHighest)
+                            .tvClickable(Round(50), sink = 0.95f) { open = false },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(tr("Show less"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = c.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
                 }
             }
         }
         if (chapters.isNotEmpty()) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(c.outlineVariant))
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("Chapters"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 chapters.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth()) {
-                        for (ch in pair) Row(
-                            Modifier.weight(1f).tvClickable(Round(6.dp), sink = 0.99f) { app.player.seekTo(ch.startMs) }.padding(horizontal = 4.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(durationMs(ch.startMs), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.onSurface,
-                                fontFamily = FontFamily.Monospace, maxLines = 1, modifier = Modifier.width(52.dp))
-                            Text(ch.title, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
-                        }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (ch in pair) ChapterPill(ch, active = ch == chapters.firstOrNull()) { app.player.seekTo(ch.startMs) }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
@@ -405,12 +417,34 @@ private fun MinimalDescription(app: AppState, v: Video) {
     if (pb.videoMusic.isNotEmpty()) MusicCards(app, Modifier.padding(top = 16.dp)) {}
 }
 
-/** a comment in a card of its own, as the mock draws them */
+/** a chapter pill of the description's Chapters: time in a dark badge, the title; the first is marked as active */
+@Composable
+private fun ChapterPill(ch: Chapter, active: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().tvClickable(Round(16.dp), sink = 0.95f, onClick = onClick)
+            .clip(Round(16.dp))
+            .background(if (active) c.surfaceContainerHighest else c.surfaceContainer)
+            .then(if (active) Modifier.border(1.dp, c.primary, Round(16.dp)) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(width = 48.dp, height = 16.dp).clip(Round(4.dp)).background(c.onSurface), contentAlignment = Alignment.Center) {
+                Text(durationMs(ch.startMs), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c.surface, maxLines = 1,
+                    fontFamily = FontFamily.Monospace)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(ch.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false))
+        }
+    }
+}
+
+/** a comment in a card of its own, as the mock draws them: a rounded-2xl surface card, no border */
 @Composable
 private fun MinimalCommentCard(app: AppState, cm: Comment) {
     val c = MaterialTheme.colorScheme
-    val shape = Round(12.dp)
-    Box(Modifier.fillMaxWidth().padding(top = 12.dp).clip(shape).background(c.surfaceContainerLow).border(1.dp, c.outlineVariant, shape)) {
+    Box(Modifier.fillMaxWidth().padding(top = 12.dp).clip(Round(16.dp)).background(c.surfaceContainer).padding(16.dp)) {
         CommentView(app, cm)
     }
 }

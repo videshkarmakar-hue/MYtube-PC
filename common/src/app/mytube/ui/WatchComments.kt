@@ -285,7 +285,7 @@ internal fun CommentView(app: AppState, c: Comment, reply: Boolean = false) {
         }
         drawPath(path, line, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
     } else Modifier).padding(start = if (reply) 52.dp else 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
-        Avatar(c.avatar, if (reply) 26 else 36, Modifier.clickable { if (c.channelId.isNotEmpty()) app.go(Screen.Channel(c.channelId, c.author)) })
+        Avatar(c.avatar, if (reply) 26 else 40, Modifier.clickable { if (c.channelId.isNotEmpty()) app.go(Screen.Channel(c.channelId, c.author)) })
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             // pinned by the channel: said above the name, as YouTube
             if (c.pinned && !reply) Text("📌 " + tr("Pinned"), style = MaterialTheme.typography.labelSmall,
