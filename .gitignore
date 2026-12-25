@@ -29,3 +29,6 @@ dist/
 # chat attachments and tool data
 .cloud-attachments/
 .freebuff/
+
+node_modules/
+release/
