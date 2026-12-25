@@ -4,7 +4,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import app.mytube.engine.YouTube
 import app.mytube.engine.Sys
 import app.mytube.engine.AiSlop
-import app.mytube.data.UpdateConfig
 import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -220,11 +219,6 @@ fun App(app: AppState) {
                         app.inviteToDiscordSoon()
                         // the stream client list (engine/Remote.kt): at start, and every hour for a window left open
                         while (true) { app.refreshClients(); kotlinx.coroutines.delay(3_600_000) }
-                    }
-                    // Windows: a newer release on GitHub, at start and every UpdateConfig.CHECK_INTERVAL_HOURS
-                    if (!app.extra && app.platform.canUpdate) LaunchedEffect(Unit) {
-                        val every = UpdateConfig.CHECK_INTERVAL_HOURS * 3_600_000L
-                        while (true) { app.checkUpdate(); kotlinx.coroutines.delay(every) }
                     }
                     LaunchedEffect(settings.hideBars) { app.platform.setImmersive(settings.hideBars) }
                     LaunchedEffect(settings.longBuffer, settings.bufferMb) { app.player.setReadAhead(settings.longBuffer); app.player.setBufferMb(settings.bufferMb) }

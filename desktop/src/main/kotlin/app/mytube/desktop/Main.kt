@@ -165,10 +165,16 @@ class DesktopPlatform : Platform {
             if (ok && dest.isFile) dest.absolutePath else { dest.delete(); null }
         }
     }
-    override fun installUpdate(path: String): Boolean {
+    override fun installUpdate(path: String, version: String): Boolean {
         appState?.store?.flush()
-        app.mytube.desktop.update.WindowsInstaller.installAndRestart(java.nio.file.Path.of(path))
+        val target = version.ifBlank { appState?.update?.version ?: installedVersion() }
+        com.videshkarmakar.mytubepc.updater.UpdateInstaller.installAndExit(
+            java.io.File(path), target, ProcessHandle.current().pid()
+        )
         return true
+    }
+    override fun clearUpdatePending() {
+        com.videshkarmakar.mytubepc.updater.UpdateInstaller.clearPending()
     }
 
     override fun saveFile(name: String, mime: String, bytes: ByteArray, done: (Boolean) -> Unit) {

@@ -39,59 +39,59 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Install WiX Toolset 3.14
+      - name: Install Inno Setup 6
         shell: pwsh
         run: |
-          choco install wixtoolset --version=3.14.1 -y --no-progress
+          choco install innosetup -y --no-progress
 
-          $wix = Get-ChildItem `
-            "${env:ProgramFiles(x86)}\WiX Toolset*" `
-            -Directory |
-            Sort-Object Name -Descending |
-            Select-Object -First 1
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
-          if (-not $wix) {
-            throw "WiX Toolset 3.14 installation not found."
+          if (-not $iscc) {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
           }
 
-          "$($wix.FullName)\bin" |
-            Out-File -FilePath $env:GITHUB_PATH -Append
+          if (-not $iscc) {
+            throw "Inno Setup 6 (ISCC.exe) was not installed."
+          }
+
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+          Write-Host "Inno compiler: $iscc"
 
       - name: Calculate Next Version
-        id: version
         shell: pwsh
         run: |
           git fetch --tags --force
 
-          $propertyFile = "gradle.properties"
-          $content = Get-Content $propertyFile -Raw
+          $content = Get-Content "gradle.properties" -Raw
+          $match = [regex]::Match($content, '(?m)^app\.version=(\d+)\.(\d+)\.(\d+)')
 
-          if ($content -notmatch '(?m)^app\.version=(\d+)\.(\d+)\.(\d+)\s*$') {
+          if (-not $match.Success) {
             throw "Could not find app.version in gradle.properties"
           }
 
-          $base = [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])"
-          $latest = $base
+          $latest = [version]"$($match.Groups[1].Value).$($match.Groups[2].Value).$($match.Groups[3].Value)"
 
-          $tags = git tag --list "v*" --sort=-version:refname
-
-          foreach ($tag in $tags) {
-            if ($tag -match '^v(\d+)\.(\d+)\.(\d+)$') {
-              $candidate = [version]("$($Matches[1]).$($Matches[2]).$($Matches[3])")
-              if ($candidate -gt $latest) {
-                $latest = $candidate
-              }
+          foreach ($tag in (git tag --list "v*")) {
+            $tagMatch = [regex]::Match($tag.Trim(), '^v(\d+)\.(\d+)\.(\d+)$')
+            if ($tagMatch.Success) {
+              $candidate = [version]"$($tagMatch.Groups[1].Value).$($tagMatch.Groups[2].Value).$($tagMatch.Groups[3].Value)"
+              if ($candidate -gt $latest) { $latest = $candidate }
             }
           }
 
-          $next = [version]::new(
-            $latest.Major,
-            $latest.Minor,
-            ($latest.Build + 1)
-          )
-
+          $next = [version]::new($latest.Major, $latest.Minor, $latest.Build + 1)
           $version = $next.ToString()
           $tag = "v$version"
+
+          while (git tag --list $tag) {
+            $next = [version]::new($next.Major, $next.Minor, $next.Build + 1)
+            $version = $next.ToString()
+            $tag = "v$version"
+          }
 
           "VERSION=$version" >> $env:GITHUB_ENV
           "TAG=$tag" >> $env:GITHUB_ENV
@@ -99,90 +99,151 @@ jobs:
           Write-Host "Next version: $version"
           Write-Host "Release tag: $tag"
 
+      - name: Sync Version Across Project
+        shell: pwsh
+        run: |
+          $version = $env:VERSION
+          $parts = $version.Split(".")
+          $versionCode = [int]$parts[0] * 10000 + [int]$parts[1] * 100 + [int]$parts[2]
+
+          $files = @(
+            [pscustomobject]@{ Path = "gradle.properties"; Pattern = '(?m)^app\.version=[^\r\n]*'; Replacement = "app.version=$version" },
+            [pscustomobject]@{ Path = "gradle.properties"; Pattern = '(?m)^app\.versionCode=[^\r\n]*'; Replacement = "app.versionCode=$versionCode" },
+            [pscustomobject]@{ Path = "common/src/app/mytube/ui/SettingsScreen.kt"; Pattern = '(?m)^const val VERSION = "[^"]*"'; Replacement = "const val VERSION = `"$version`"" },
+            [pscustomobject]@{ Path = "desktop/src/main/kotlin/com/videshkarmakar/mytube/updater/GitHubAutoUpdater.kt"; Pattern = '\?:\s*"\d+\.\d+\.\d+"'; Replacement = "?: `"$version`"" },
+            [pscustomobject]@{ Path = "packaging/windows/MYtube.iss"; Pattern = '(?m)^(\s*)#define AppVersion "[^"]*"'; Replacement = '${1}#define AppVersion "' + $version + '"' },
+            [pscustomobject]@{ Path = "package.json"; Pattern = '(?m)^  "version": "[0-9]+\.[0-9]+\.[0-9]+"'; Replacement = '  "version": "' + $version + '"' }
+          )
+
+          foreach ($file in $files) {
+            if (!(Test-Path $file.Path)) { continue }
+            $text = Get-Content $file.Path -Raw
+            $updated = [regex]::Replace($text, $file.Pattern, $file.Replacement)
+            if ($updated -eq $text) { throw "Could not sync version in $($file.Path)" }
+            [System.IO.File]::WriteAllText(
+              (Resolve-Path $file.Path), $updated, [System.Text.UTF8Encoding]::new($false)
+            )
+          }
+
+          # Verify that every version holder now equals the release tag.
+          $gradleVersion = [regex]::Match((Get-Content "gradle.properties" -Raw), '(?m)^app\.version=([^\r\n]+)').Groups[1].Value.Trim()
+          $settingsVersion = [regex]::Match((Get-Content "common/src/app/mytube/ui/SettingsScreen.kt" -Raw), 'const val VERSION = "([^"]+)"').Groups[1].Value.Trim()
+          $updaterVersion = [regex]::Match((Get-Content "desktop/src/main/kotlin/com/videshkarmakar/mytube/updater/GitHubAutoUpdater.kt" -Raw), '\?:\s*"([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value.Trim()
+          $issVersion = [regex]::Match((Get-Content "packaging/windows/MYtube.iss" -Raw), '(?m)^\s*#define AppVersion "([^"]+)"').Groups[1].Value.Trim()
+          $pkgVersion = [regex]::Match((Get-Content "package.json" -Raw), '(?m)^  "version": "([^"]+)"').Groups[1].Value.Trim()
+
+          foreach ($item in @(
+            @("gradle.properties", $gradleVersion),
+            @("SettingsScreen.kt", $settingsVersion),
+            @("GitHubAutoUpdater.kt", $updaterVersion),
+            @("MYtube.iss", $issVersion),
+            @("package.json", $pkgVersion)
+          )) {
+            if ($item[1] -ne $version) {
+              throw "Version sync failed: $($item[0]) is '$($item[1])', expected '$version'."
+            }
+          }
+
+          Write-Host "All project files are synced to version $version (versionCode $versionCode)."
+
       - name: Clean Previous Build
         shell: pwsh
         run: |
           .\gradlew.bat --no-daemon clean
+          if ($LASTEXITCODE -ne 0) { throw "Gradle clean failed." }
 
-      - name: Build Fresh Production EXE
+      - name: Build App Image And Installer
         shell: pwsh
         run: |
-          .\gradlew.bat --no-daemon `
-            -Papp.version="$env:VERSION" `
-            :desktop:packageReleaseExe
+          .\gradlew.bat --no-daemon "-Papp.version=$env:VERSION" :desktop:createDistributable
+          if ($LASTEXITCODE -ne 0) { throw "Gradle createDistributable failed." }
 
-      - name: Verify EXE Installer
+          & $env:ISCC "/DAppVersion=$env:VERSION" "packaging\windows\MYtube.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed." }
+
+      - name: Verify Installer Matches Release Tag
         shell: pwsh
         run: |
-          $files = Get-ChildItem `
-            "desktop/build/compose/binaries/main-release/exe" `
-            -Filter "*.exe" -Recurse -File
+          $cfg = "desktop/build/compose/binaries/main/app/MYtube/app/MYtube.cfg"
+          if (!(Test-Path $cfg)) { throw "Built app config not found: $cfg" }
 
-          if (!$files -or $files.Count -eq 0) {
-            throw "EXE installer was not generated!"
+          $match = [regex]::Match((Get-Content $cfg -Raw), 'Djpackage\.app-version=([^\s]+)')
+          if (-not $match.Success) { throw "App version not found in $cfg" }
+
+          $embedded = $match.Groups[1].Value.Trim()
+          if ($embedded -ne $env:VERSION) {
+            throw "Version mismatch: app image is $embedded, release tag is $env:TAG."
           }
 
-          New-Item -ItemType Directory `
-            -Force "release-assets" | Out-Null
+          $installer = "dist\MYtube-$env:VERSION-win-x64-setup.exe"
+          if (!(Test-Path $installer)) { throw "Installer not found: $installer" }
 
-          foreach ($file in $files) {
-            Copy-Item $file.FullName `
-              "release-assets/MYtube-PC-$env:VERSION-Setup.exe"
+          $file = Get-Item $installer
+          if ($file.Length -lt 1MB) { throw "Installer is unexpectedly small." }
+
+          $productVersion = $file.VersionInfo.ProductVersion.Trim()
+          if ($productVersion -ne $env:VERSION) {
+            throw "Installer version mismatch: installer is $productVersion, release tag is $env:TAG."
           }
 
-          $out = Get-Item "release-assets/MYtube-PC-$env:VERSION-Setup.exe"
-          if ($out.Length -lt 1MB) {
-            throw "EXE installer is unexpectedly small."
+          $fileVersion = $file.VersionInfo.FileVersion
+          if ($fileVersion -and $fileVersion.Trim() -notlike "$env:VERSION*") {
+            throw "Installer file version mismatch: $fileVersion vs $env:VERSION."
           }
 
-          Get-ChildItem "release-assets"
+          Write-Host "Verified: app version, installer version and release tag all equal $env:VERSION."
 
-      - name: Generate SHA256 Checksum
+      - name: Stage Release Assets
         shell: pwsh
         run: |
-          $file = Get-ChildItem "release-assets" -Filter "*.exe" |
-            Select-Object -First 1
+          New-Item -ItemType Directory -Force "release-assets" | Out-Null
 
-          if (!$file) {
-            throw "Missing EXE installer!"
-          }
+          $source = "dist\MYtube-$env:VERSION-win-x64-setup.exe"
+          $target = "release-assets\MYtube-$env:VERSION-win-x64-setup.exe"
+          Copy-Item $source $target
 
+          $file = Get-Item $target
           $hash = Get-FileHash $file.FullName -Algorithm SHA256
 
           "$($hash.Hash.ToLower())  $($file.Name)" |
-            Out-File "release-assets/MYtube-PC.exe.sha256" -Encoding ascii
-
+            Out-File "release-assets\MYtube-PC.exe.sha256" -Encoding ascii
           "$($hash.Hash.ToLower())  $($file.Name)" |
-            Out-File "release-assets/SHA256SUMS.txt" -Encoding ascii
+            Out-File "release-assets\SHA256SUMS.txt" -Encoding ascii
 
-      - name: Sync Version Into Repository
+          Get-ChildItem "release-assets"
+
+      - name: Commit Version And Tag
         shell: pwsh
         run: |
-          $file = "gradle.properties"
-          $content = Get-Content $file -Raw
-
-          $content = [regex]::Replace(
-            $content,
-            '(?m)^app\.version=.*$',
-            "app.version=$env:VERSION"
-          )
-
-          [System.IO.File]::WriteAllText(
-            (Resolve-Path $file),
-            $content,
-            [System.Text.UTF8Encoding]::new($false)
-          )
-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add gradle.properties
-          git commit -m "chore: release MYtube PC v$env:VERSION [skip ci]"
+          $files = @(
+            "gradle.properties",
+            "common/src/app/mytube/ui/SettingsScreen.kt",
+            "desktop/src/main/kotlin/com/videshkarmakar/mytube/updater/GitHubAutoUpdater.kt",
+            "packaging/windows/MYtube.iss",
+            "package.json"
+          )
 
-          git tag -a "$env:TAG" -m "MYtube PC $env:TAG"
+          foreach ($file in $files) {
+            if (Test-Path $file) { git add $file }
+          }
+
+          $staged = git diff --cached --name-only
+          if ($staged) {
+            git commit -m "chore: release MYtube PC v$env:VERSION [skip ci]"
+            if ($LASTEXITCODE -ne 0) { throw "Version commit failed." }
+          }
+
+          git tag -a $env:TAG -m "MYtube PC $env:TAG"
+          if ($LASTEXITCODE -ne 0) { throw "Tag creation failed." }
 
           git push origin HEAD:main
-          git push origin "$env:TAG"
+          if ($LASTEXITCODE -ne 0) { throw "Push to main failed." }
+
+          git push origin $env:TAG
+          if ($LASTEXITCODE -ne 0) { throw "Push of tag failed." }
 
       - name: Publish GitHub Release
         env:
@@ -191,11 +252,13 @@ jobs:
         run: |
           $assets = @(Get-ChildItem "release-assets" -File | ForEach-Object { $_.FullName })
 
-          gh release create "$env:TAG" @assets `
+          gh release create $env:TAG @assets `
             --repo "$env:GITHUB_REPOSITORY" `
-            --title "MYtube PC v$env:VERSION" `
+            --title "MYtube PC $env:TAG" `
             --generate-notes `
             --latest
+
+          if ($LASTEXITCODE -ne 0) { throw "Release publish failed." }
 
       - name: Release Summary
         shell: pwsh
@@ -203,6 +266,8 @@ jobs:
           "## MYtube PC Automatic Release" >> $env:GITHUB_STEP_SUMMARY
           "- Version: $env:VERSION" >> $env:GITHUB_STEP_SUMMARY
           "- Tag: $env:TAG" >> $env:GITHUB_STEP_SUMMARY
-          "- Build: Fresh Windows EXE" >> $env:GITHUB_STEP_SUMMARY
+          "- app.version, SettingsScreen.kt, GitHubAutoUpdater.kt, MYtube.iss, package.json: synced" >> $env:GITHUB_STEP_SUMMARY
+          "- Verified: app image version, installer version and release tag are identical" >> $env:GITHUB_STEP_SUMMARY
+          "- Build: Windows Inno Setup installer" >> $env:GITHUB_STEP_SUMMARY
           "- SHA256: Generated" >> $env:GITHUB_STEP_SUMMARY
           "- Release: https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG" >> $env:GITHUB_STEP_SUMMARY

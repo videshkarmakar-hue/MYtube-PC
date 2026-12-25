@@ -51,9 +51,20 @@ class GitHubUpdateManager(
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()
 
+    private var lastTarget: String? = null
+
     suspend fun checkForUpdate(): UpdateState =
         withContext(Dispatchers.IO) {
             try {
+                // If the last installer did not replace this installation, say so once instead
+                // of re-downloading the same .exe on every start (the update loop).
+                val pending = UpdateInstaller.pendingTarget(currentVersion)
+                if (pending != null) {
+                    return@withContext UpdateState.Failed(
+                        "The update to v$pending didn't replace this installation. " +
+                        "Open Settings → App Update → Check again to retry, or run the installer from your downloads."
+                    )
+                }
                 val request = HttpRequest.newBuilder()
                     .uri(URI.create(apiUrl()))
                     .header("Accept", "application/vnd.github+json")
@@ -121,6 +132,7 @@ class GitHubUpdateManager(
                     )
                 }
 
+                lastTarget = version
                 UpdateState.Available(
                     AppRelease(
                         version = version,
@@ -220,31 +232,13 @@ class GitHubUpdateManager(
     }
 
     fun installUpdate(installer: File) {
-        require(installer.exists() && installer.isFile) {
-            "Installer file does not exist."
-        }
-
-        require(installer.name.endsWith(".exe", true)) {
-            "Invalid installer format."
-        }
-
-        val process = ProcessBuilder(
-            installer.absolutePath
+        // Detached helper waits for this app to exit, then installs into THIS install folder
+        // and relaunches it; never returns.
+        UpdateInstaller.installAndExit(
+            installer,
+            lastTarget ?: currentVersion,
+            ProcessHandle.current().pid(),
         )
-            .directory(installer.parentFile)
-            .start()
-
-        // Allow the installer process to start before exiting.
-        Thread.sleep(1000)
-
-        if (!process.isAlive) {
-            throw IllegalStateException(
-                "Installer exited before starting successfully."
-            )
-        }
-
-        // The installer must handle replacing the running application.
-        kotlin.system.exitProcess(0)
     }
 
     private fun compareVersions(

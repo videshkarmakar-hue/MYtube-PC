@@ -204,6 +204,7 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     /** Settings → App Update → Check for updates: keeps every result here, including "no direct .exe" */
     suspend fun checkForUpdateNow() {
         if (!platform.canUpdate || updateChecking) return
+        platform.clearUpdatePending()
         updateChecking = true
         updateActionError = null
         try {
@@ -221,10 +222,15 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
         val path = platform.downloadUpdate(info) { done, total ->
             updateDownloadPct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else -1
         }
-        when {
-            path != null && platform.installUpdate(path) -> Unit
-            path != null -> updateActionError = tr("Couldn't start the installer. Try again.")
-            else -> updateActionError = tr("Couldn't download the update. Try again later.")
+        if (path == null) {
+            updateActionError = tr("Couldn't download the update. Try again later.")
+        } else {
+            val result = runCatching { platform.installUpdate(path, info.version) }
+            if (result.isFailure) {
+                updateActionError = result.exceptionOrNull()?.message ?: tr("Couldn't start the installer. Try again.")
+            } else if (!result.getOrDefault(false)) {
+                updateActionError = tr("Couldn't start the installer. Try again.")
+            }
         }
         updateDownloading = false
         updateDownloadPct = -1

@@ -91,10 +91,16 @@ internal fun UpdateDialog(app: AppState, r: UpdateInfo) {
                     val path = app.platform.downloadUpdate(r) { done, total ->
                         pct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else -1
                     }
-                    when {
-                        path != null && app.platform.installUpdate(path) -> Unit
-                        path != null -> { busy = false; error = tr("Couldn't start the installer. Try again.") }
-                        else -> { busy = false; error = tr("Couldn't download the update. Try again later.") }
+                    if (path == null) {
+                        busy = false; error = tr("Couldn't download the update. Try again later.")
+                    } else {
+                        val result = runCatching { app.platform.installUpdate(path, r.version) }
+                        if (result.isFailure) {
+                            busy = false
+                            error = result.exceptionOrNull()?.message ?: tr("Couldn't start the installer. Try again.")
+                        } else if (!result.getOrDefault(false)) {
+                            busy = false; error = tr("Couldn't start the installer. Try again.")
+                        }
                     }
                 }
             }) { Text(if (busy && pct >= 0) tr("Download") + " $pct%" else if (busy) tr("Download") else tr("Update now")) }
