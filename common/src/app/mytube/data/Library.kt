@@ -162,6 +162,8 @@ data class Settings(
     val volume: Float = 1f,
     /** the first-start screen that offers to bring subscriptions over has been seen */
     val welcomed: Boolean = false,
+    /** the greeting splash on first open has been seen (ui/GreetingSplash.kt) */
+    val greeted: Boolean = false,
     /** the invitation to the Discord server was shown (once) */
     val discordAsked: Boolean = false,
     /** the update version skipped with "Skip this version" (only used when UpdateConfig.ALLOW_SKIP is on) */

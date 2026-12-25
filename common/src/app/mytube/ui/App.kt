@@ -197,6 +197,7 @@ fun App(app: AppState) {
                             LocalDensity provides Density(d.density, d.fontScale * settings.textScale),
                         ) {
                             BetaGate { when {
+                                !settings.greeted -> GreetingSplash(app)
                                 settings.lang.isEmpty() -> LanguagePicker(app)
                                 !settings.welcomed -> FirstRun(app)
                                 app.pip -> Box(Modifier.fillMaxSize().background(Color.Black)) {
