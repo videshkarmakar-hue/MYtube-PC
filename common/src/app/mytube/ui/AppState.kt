@@ -242,6 +242,8 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     var importAsk by mutableStateOf<ImportAsk?>(null)
     /** the one-time invitation to the Discord server is up */
     var discord by mutableStateOf(false)
+    /** the developer credit popup is on screen (ui/DeveloperCredit.kt) */
+    var creditOpen by mutableStateOf(false)
     /**
      * What ended the app last time, when it closed on an error (Android writes it to crash.txt as it ends):
      * offered once, to copy into a bug report, then deleted
