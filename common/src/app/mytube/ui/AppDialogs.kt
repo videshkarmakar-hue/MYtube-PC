@@ -59,7 +59,7 @@ internal fun CrashDialog(app: AppState, report: String) {
 /**
  * Windows: a newer version of MYtube on GitHub Releases (UpdateConfig): download its installer and run it.
  * REQUIRE_UPDATE on: the dialog can't be closed without updating. ALLOW_SKIP off: no "Skip this version".
- * ALLOW_GITHUB_REDIRECT off: no way to the release page from here.
+ * A release without a direct .exe is only explained here, in the app — this never opens GitHub.
  */
 @Composable
 internal fun UpdateDialog(app: AppState, r: UpdateInfo) {
@@ -67,7 +67,6 @@ internal fun UpdateDialog(app: AppState, r: UpdateInfo) {
     var busy by remember { mutableStateOf(false) }
     var pct by remember { mutableStateOf(-1) }
     var error by remember { mutableStateOf<String?>(null) }
-    val page = "https://github.com/${UpdateConfig.OWNER}/${UpdateConfig.REPOSITORY}/releases/latest"
     val close = { if (!UpdateConfig.REQUIRE_UPDATE) app.update = null }
     AlertDialog(
         onDismissRequest = { close() },
@@ -78,7 +77,7 @@ internal fun UpdateDialog(app: AppState, r: UpdateInfo) {
                 Text(tr("You have {v}.").replace("{v}", installedVersion()))
                 Text(
                     if (r.downloadUrl != null) tr("Download it and install it over this one; your library stays.")
-                    else tr("Pick the file for your system on the release page."),
+                    else tr("Direct download isn't available for this release. This release has no direct Windows .exe installer, so MYtube can't update itself from inside the app yet."),
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 if (busy) LinearProgressIndicator(progress = { pct.coerceAtLeast(0) / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
@@ -95,16 +94,12 @@ internal fun UpdateDialog(app: AppState, r: UpdateInfo) {
                     when {
                         path != null && app.platform.installUpdate(path) -> Unit
                         path != null -> { busy = false; error = tr("Couldn't start the installer. Try again.") }
-                        UpdateConfig.ALLOW_GITHUB_REDIRECT -> {
-                            busy = false
-                            app.toast(tr("The download failed. Opening the release page instead."))
-                            app.platform.openExternal(page)
-                        }
-                        else -> { busy = false; error = tr("Couldn't reach GitHub. Try again later.") }
+                        else -> { busy = false; error = tr("Couldn't download the update. Try again later.") }
                     }
                 }
             }) { Text(if (busy && pct >= 0) tr("Download") + " $pct%" else if (busy) tr("Download") else tr("Update now")) }
-            else if (UpdateConfig.ALLOW_GITHUB_REDIRECT) TextButton(onClick = { app.platform.openExternal(page); close() }) { Text(tr("Download")) }
+            // No direct .exe: there is nothing to download, so say so here and let the app carry on; never open GitHub.
+            else TextButton(onClick = { app.update = null }) { Text(tr("Continue")) }
         },
         dismissButton = {
             Row {

@@ -15,8 +15,9 @@ import java.time.Duration
 
 /** Windows: the update check against GitHub Releases and the download of the release's .exe installer. */
 object AutoUpdater {
-    private const val API =
-        "https://api.github.com/repos/${UpdateConfig.OWNER}/${UpdateConfig.REPOSITORY}/releases/latest"
+    // -Dmytube.update.api=… overrides the endpoint (local/mock release feed for testing; unset in production)
+    private fun apiUrl(): String =
+        System.getProperty("mytube.update.api")?.takeIf { it.isNotBlank() } ?: UpdateConfig.RELEASE_API
 
     private val client = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(20))
@@ -27,7 +28,7 @@ object AutoUpdater {
     fun check(installedVersion: String): UpdateResult {
         return try {
             val request = HttpRequest.newBuilder()
-                .uri(URI.create(API))
+                .uri(URI.create(apiUrl()))
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "MYtube-PC-Updater")
                 .timeout(Duration.ofSeconds(30))

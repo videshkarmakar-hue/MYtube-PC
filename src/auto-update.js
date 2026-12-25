@@ -140,30 +140,49 @@ async function checkForUpdates() {
   }
 }
 
-function downloadInstaller(info) {
+function downloadFromGitHub(url, destination, redirects = 0) {
   return new Promise((resolve, reject) => {
-    const destination = path.join(
-      app.getPath("temp"),
-      `MYtube-PC-Setup-${info.version}.exe`
-    );
+    if (redirects > 5) {
+      return reject(new Error("Too many download redirects."));
+    }
 
-    const file = fs.createWriteStream(destination);
-    let received = 0;
+    const parsed = new URL(url);
 
-    const request = https.get(info.downloadUrl, {
+    if (parsed.protocol !== "https:") {
+      return reject(new Error("Insecure download URL rejected."));
+    }
+
+    const request = https.get(url, {
       headers: {
         "User-Agent": "MYtube-PC-Updater"
       }
     }, response => {
+
+      if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
+        const location = response.headers.location;
+        response.resume();
+
+        if (!location) {
+          return reject(new Error("Invalid download redirect."));
+        }
+
+        return downloadFromGitHub(
+          new URL(location, url).toString(),
+          destination,
+          redirects + 1
+        ).then(resolve).catch(reject);
+      }
+
       if (response.statusCode !== 200) {
-        file.close();
-        fs.rmSync(destination, { force: true });
+        response.resume();
         return reject(
           new Error(`Download failed: HTTP ${response.statusCode}`)
         );
       }
 
-      const total = Number(response.headers["content-length"]) || info.size;
+      const file = fs.createWriteStream(destination);
+      const total = Number(response.headers["content-length"]) || 0;
+      let received = 0;
 
       response.on("data", chunk => {
         received += chunk.length;
@@ -176,53 +195,45 @@ function downloadInstaller(info) {
       response.pipe(file);
 
       file.on("finish", () => {
-        file.close(async () => {
-          try {
-            const stat = fs.statSync(destination);
-
-            if (stat.size === 0 || stat.size !== info.size) {
-              fs.rmSync(destination, { force: true });
-              return reject(new Error("Downloaded installer size mismatch."));
-            }
-
-            if (info.digest) {
-              const [algorithm, expected] = info.digest.split(":");
-
-              if (algorithm !== "sha256") {
-                fs.rmSync(destination, { force: true });
-                return reject(new Error("Unsupported installer checksum."));
-              }
-
-              const actual = await new Promise((resolveHash, rejectHash) => {
-                const hash = crypto.createHash("sha256");
-                const stream = fs.createReadStream(destination);
-                stream.on("data", chunk => hash.update(chunk));
-                stream.on("error", rejectHash);
-                stream.on("end", () => resolveHash(hash.digest("hex")));
-              });
-
-              if (actual.toLowerCase() !== expected.toLowerCase()) {
-                fs.rmSync(destination, { force: true });
-                return reject(new Error("Installer checksum verification failed."));
-              }
-            }
-
-            resolve(destination);
-          } catch (error) {
-            reject(error);
-          }
-        });
+        file.close(() => resolve(destination));
       });
 
       file.on("error", reject);
     });
 
-    request.on("error", error => {
-      file.close();
-      fs.rmSync(destination, { force: true });
-      reject(error);
-    });
+    request.on("error", reject);
   });
+}
+
+async function verifyInstaller(filePath, info) {
+  const stat = fs.statSync(filePath);
+
+  if (stat.size === 0 || (info.size && stat.size !== info.size)) {
+    fs.rmSync(filePath, { force: true });
+    throw new Error("Downloaded installer size mismatch.");
+  }
+
+  if (info.digest) {
+    const [algorithm, expected] = info.digest.split(":");
+
+    if (algorithm !== "sha256") {
+      fs.rmSync(filePath, { force: true });
+      throw new Error("Unsupported installer checksum.");
+    }
+
+    const actual = await new Promise((resolveHash, rejectHash) => {
+      const hash = crypto.createHash("sha256");
+      const stream = fs.createReadStream(filePath);
+      stream.on("data", chunk => hash.update(chunk));
+      stream.on("error", rejectHash);
+      stream.on("end", () => resolveHash(hash.digest("hex")));
+    });
+
+    if (actual.toLowerCase() !== expected.toLowerCase()) {
+      fs.rmSync(filePath, { force: true });
+      throw new Error("Installer checksum verification failed.");
+    }
+  }
 }
 
 async function installUpdate() {
@@ -236,7 +247,15 @@ async function installUpdate() {
       message: "Downloading the latest update..."
     });
 
-    const installerPath = await downloadInstaller(updateInfo);
+    const destination = path.join(
+      app.getPath("temp"),
+      `MYtube-PC-Setup-${updateInfo.version}.exe`
+    );
+
+    await downloadFromGitHub(updateInfo.downloadUrl, destination);
+    await verifyInstaller(destination, updateInfo);
+
+    const installerPath = destination;
 
     send("update-status", {
       status: "installing",

@@ -37,6 +37,13 @@ class GitHubUpdateManager(
             "https://api.github.com/repos/videshkarmakar-hue/MYtube-PC/releases/latest"
 
         private const val USER_AGENT = "MYtube-PC-Updater"
+
+        // -Dmytube.update.api=… overrides the endpoint (local/mock release feed for testing; unset in production)
+        fun apiUrl(): String =
+            System.getProperty("mytube.update.api")?.takeIf { it.isNotBlank() } ?: API_URL
+
+        fun hasApiOverride(): Boolean =
+            !System.getProperty("mytube.update.api").isNullOrBlank()
     }
 
     private val client = HttpClient.newBuilder()
@@ -48,7 +55,7 @@ class GitHubUpdateManager(
         withContext(Dispatchers.IO) {
             try {
                 val request = HttpRequest.newBuilder()
-                    .uri(URI.create(API_URL))
+                    .uri(URI.create(apiUrl()))
                     .header("Accept", "application/vnd.github+json")
                     .header("X-GitHub-Api-Version", "2022-11-28")
                     .header("User-Agent", USER_AGENT)
@@ -105,7 +112,7 @@ class GitHubUpdateManager(
                 val url = exe.get("browser_download_url").asString
                 val name = exe.get("name").asString
 
-                if (!url.startsWith(
+                if (!hasApiOverride() && !url.startsWith(
                         "https://github.com/videshkarmakar-hue/MYtube-PC/releases/download/"
                     )
                 ) {

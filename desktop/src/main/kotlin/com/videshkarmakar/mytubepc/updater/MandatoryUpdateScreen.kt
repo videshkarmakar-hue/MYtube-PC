@@ -12,7 +12,10 @@ import kotlinx.coroutines.launch
 fun MandatoryUpdateScreen(
     manager: GitHubUpdateManager,
     initialState: UpdateState,
-    onInstalled: () -> Unit = {}
+    onInstalled: () -> Unit = {},
+    onContinue: () -> Unit = {},
+    dark: Boolean = true,
+    motion: Int = 0
 ) {
     var state by remember { mutableStateOf(initialState) }
     var progress by remember { mutableIntStateOf(0) }
@@ -40,6 +43,11 @@ fun MandatoryUpdateScreen(
                 e.message ?: "Automatic update failed."
             )
         }
+    }
+
+    if (state is UpdateState.Checking) {
+        CheckingSplash(dark = dark, motion = motion)
+        return
     }
 
     Surface(
@@ -118,17 +126,25 @@ fun MandatoryUpdateScreen(
 
                 is UpdateState.DownloadUnavailable -> {
                     Text(
-                        "Direct Update Unavailable",
+                        "Direct download unavailable",
                         style = MaterialTheme.typography.headlineSmall
                     )
 
                     Spacer(Modifier.height(16.dp))
 
                     Text(
-                        "Version ${current.version} has no direct " +
-                        ".exe download asset. Please try again when " +
-                        "a compatible release is published."
+                        "Direct download isn't available for this release. " +
+                        "Version ${current.version} has no direct Windows .exe " +
+                        "installer asset, so MYtube can't update itself from " +
+                        "inside the app yet. Please try again when a compatible " +
+                        "release is published."
                     )
+
+                    Spacer(Modifier.height(20.dp))
+
+                    Button(onClick = onContinue) {
+                        Text("Continue to app")
+                    }
                 }
 
                 is UpdateState.Failed -> {
@@ -146,6 +162,12 @@ fun MandatoryUpdateScreen(
                         }
                     ) {
                         Text("Retry")
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    TextButton(onClick = onContinue) {
+                        Text("Continue to app")
                     }
                 }
 

@@ -804,7 +804,11 @@ private fun AppWindow(state: AppState, platform: DesktopPlatform, ws: WindowStat
                         app.mytube.ui.LocalKeyScroll provides pageKeys,
                         androidx.compose.ui.platform.LocalDensity provides (if (LinuxScale.extra == 1f) d else androidx.compose.ui.unit.Density(d.density * LinuxScale.extra, d.fontScale)),
                     ) {
-            AppUpdateController(currentVersion = installedVersion()) { App(state) }
+            AppUpdateController(
+                currentVersion = installedVersion(),
+                dark = state.store.settings.value.dark != 1,
+                motion = state.store.settings.value.motion,
+            ) { App(state) }
         }
                 }
             }
