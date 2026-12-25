@@ -135,7 +135,7 @@ fun App(app: AppState) {
         if (settings.aiSlop) withContext(Sys.IO) { AiSlop.ensure(app.platform.cacheDir / "aislist") }
     }
     PlayerExtrasEffects(app)
-    DeveloperCreditEffects(app)
+    PromoEffects(app)
     setSingletonImageLoaderFactory { ctx ->
         ImageLoader.Builder(ctx)
             .components { Sys.imageNetwork(this) }
@@ -244,6 +244,7 @@ fun App(app: AppState) {
                     app.offline.asking?.let { OfflineDialog(app, it) }
                     if (app.playback.soundOpen) SoundDialog(app) { app.playback.soundOpen = false }
                     if (app.creditOpen) DeveloperCreditPopup(app)
+                    if (app.promoOpen) WebsitePromoPopup(app)
                 }
             }
         }

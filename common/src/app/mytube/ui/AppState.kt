@@ -244,6 +244,8 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     var discord by mutableStateOf(false)
     /** the developer credit popup is on screen (ui/DeveloperCredit.kt) */
     var creditOpen by mutableStateOf(false)
+    /** the developer website promo is on screen (ui/WebsitePromo.kt) */
+    var promoOpen by mutableStateOf(false)
     /**
      * What ended the app last time, when it closed on an error (Android writes it to crash.txt as it ends):
      * offered once, to copy into a bug report, then deleted
