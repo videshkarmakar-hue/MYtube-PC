@@ -31,7 +31,7 @@ object GitHubAutoUpdater {
 
     // The installed desktop application's version: jpackage's, or the build's fallback.
     val CURRENT_VERSION: String =
-        System.getProperty("jpackage.app-version")?.takeIf { it.isNotBlank() } ?: "1.0.6"
+        System.getProperty("jpackage.app-version")?.takeIf { it.isNotBlank() } ?: "1.0.7"
 
     private val client = HttpClient.newBuilder()
         .followRedirects(HttpClient.Redirect.NORMAL)
