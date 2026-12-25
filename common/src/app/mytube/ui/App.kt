@@ -593,6 +593,7 @@ internal fun Shell(app: AppState) {
                         Screen.Notifications -> NotificationsScreen(app)
                         Screen.Perks -> PerksScreen(app)
                         Screen.DeveloperCredit -> DeveloperCreditScreen(app)
+                        Screen.MytubeInfo -> MytubeInfoScreen(app)
                     } }
                   }
                 }

@@ -72,6 +72,8 @@ sealed interface Screen {
     data object Perks : Screen
     /** the developer credit page, from the side menu (ui/DeveloperCredits.kt) */
     data object DeveloperCredit : Screen
+    /** the MYtube info page, from the side menu (ui/MytubeInfo.kt) */
+    data object MytubeInfo : Screen
 }
 
 /** the screens a tab opens: going to one starts over from it (Music and Live are tabs at the top on phones) */
