@@ -181,14 +181,26 @@ jobs:
           $file = Get-Item $installer
           if ($file.Length -lt 1MB) { throw "Installer is unexpectedly small." }
 
-          $productVersion = $file.VersionInfo.ProductVersion.Trim()
-          if ($productVersion -ne $env:VERSION) {
-            throw "Installer version mismatch: installer is $productVersion, release tag is $env:TAG."
+          $productVersion = ""
+          if ($file.VersionInfo.ProductVersion) {
+            $productVersion = $file.VersionInfo.ProductVersion.Trim()
+          }
+          $fileVersion = ""
+          if ($file.VersionInfo.FileVersion) {
+            $fileVersion = $file.VersionInfo.FileVersion.Trim()
           }
 
-          $fileVersion = $file.VersionInfo.FileVersion
-          if ($fileVersion -and $fileVersion.Trim() -notlike "$env:VERSION*") {
-            throw "Installer file version mismatch: $fileVersion vs $env:VERSION."
+          Write-Host "app=$embedded installer=$($file.Name) ProductVersion='$productVersion' FileVersion='$fileVersion' tag=$env:TAG"
+          "- app image version: $embedded" >> $env:GITHUB_STEP_SUMMARY
+          "- installer ProductVersion: $productVersion" >> $env:GITHUB_STEP_SUMMARY
+          "- installer FileVersion: $fileVersion" >> $env:GITHUB_STEP_SUMMARY
+
+          if ($productVersion -ne $env:VERSION) {
+            throw "Installer version mismatch: installer is '$productVersion', release tag is $env:TAG."
+          }
+
+          if ($fileVersion -and $fileVersion -notlike "$env:VERSION*") {
+            throw "Installer file version mismatch: '$fileVersion' vs $env:VERSION."
           }
 
           Write-Host "Verified: app version, installer version and release tag all equal $env:VERSION."
