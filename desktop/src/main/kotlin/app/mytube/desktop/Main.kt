@@ -810,10 +810,13 @@ private fun AppWindow(state: AppState, platform: DesktopPlatform, ws: WindowStat
                         app.mytube.ui.LocalKeyScroll provides pageKeys,
                         androidx.compose.ui.platform.LocalDensity provides (if (LinuxScale.extra == 1f) d else androidx.compose.ui.unit.Density(d.density * LinuxScale.extra, d.fontScale)),
                     ) {
+            val autoUpdate = state.store.settings.state.collectAsState().value.autoUpdate
             AppUpdateController(
                 currentVersion = installedVersion(),
                 dark = state.store.settings.value.dark != 1,
                 motion = state.store.settings.value.motion,
+                autoUpdate = autoUpdate,
+                onAutoUpdateChange = { on -> state.store.settings.update { it.copy(autoUpdate = on) } },
             ) { App(state) }
         }
                 }

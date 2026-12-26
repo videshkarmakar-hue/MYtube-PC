@@ -2,8 +2,12 @@ package com.videshkarmakar.mytubepc.updater
 
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -151,11 +155,15 @@ class GitHubUpdateManager(
             }
         }
 
+    /**
+     * Downloads (or resumes) the release installer. [onProgress] gets the bytes written so far and
+     * the full size (-1 when the server doesn't say). Cancelling the coroutine interrupts the
+     * download and leaves the `.part` file behind, so Resume (or a later start) continues from it.
+     */
     suspend fun downloadUpdate(
         release: AppRelease,
-        onProgress: (Int) -> Unit
-    ): File = withContext(Dispatchers.IO) {
-
+        onProgress: (done: Long, total: Long) -> Unit
+    ): File {
         val url = release.downloadUrl
             ?: throw IllegalStateException("EXE download unavailable.")
 
@@ -173,54 +181,96 @@ class GitHubUpdateManager(
         val destination = File(directory, safeName)
         val temporary = File(directory, "$safeName.part")
 
-        val request = HttpRequest.newBuilder()
-            .uri(URI.create(url))
-            .header("User-Agent", USER_AGENT)
-            .timeout(Duration.ofMinutes(15))
-            .GET()
-            .build()
+        runInterruptible(Dispatchers.IO) {
+            var finished = false
+            for (attempt in 1..2) {
+                if (Thread.currentThread().isInterrupted) {
+                    throw kotlinx.coroutines.CancellationException("Download paused")
+                }
 
-        val response = client.send(
-            request,
-            HttpResponse.BodyHandlers.ofInputStream()
-        )
+                val already = if (temporary.isFile) temporary.length().coerceAtLeast(0L) else 0L
 
-        if (response.statusCode() != 200) {
-            response.body().close()
-            throw IllegalStateException(
-                "Download failed: HTTP ${response.statusCode()}"
-            )
-        }
+                val builder = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .header("User-Agent", USER_AGENT)
+                    .timeout(Duration.ofMinutes(15))
+                    .GET()
+                // a paused download goes on from the bytes already in the .part file
+                if (already > 0) builder.header("Range", "bytes=$already-")
 
-        response.body().use { input ->
-            temporary.outputStream().buffered().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                var downloaded = 0L
-                val total = response.headers()
+                val response = client.send(
+                    builder.build(),
+                    HttpResponse.BodyHandlers.ofInputStream()
+                )
+                val code = response.statusCode()
+
+                if (code == 416 && already > 0) {
+                    // the .part file doesn't match the release any more: start it over once
+                    response.body().close()
+                    temporary.delete()
+                    continue
+                }
+
+                if (code != 200 && code != 206) {
+                    response.body().close()
+                    throw IllegalStateException(
+                        "Download failed: HTTP $code"
+                    )
+                }
+
+                val append = code == 206 && already > 0
+                val start = if (append) already else 0L
+                val contentLength = response.headers()
                     .firstValueAsLong("Content-Length")
                     .orElse(-1L)
+                val rangeTotal = response.headers()
+                    .firstValue("Content-Range")
+                    .orElse("")
+                    .let { Regex("/\\s*(\\d+)\\s*$").find(it)?.groupValues?.get(1)?.toLongOrNull() }
+                val total = when {
+                    rangeTotal != null && rangeTotal > 0 -> rangeTotal
+                    contentLength > 0 -> start + contentLength
+                    else -> -1L
+                }
 
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
+                response.body().use { input ->
+                    FileOutputStream(temporary, append).buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var downloaded = start
+                        var reported = downloaded
+                        onProgress(downloaded, total)
 
-                    output.write(buffer, 0, count)
-                    downloaded += count
+                        while (true) {
+                            if (Thread.currentThread().isInterrupted) {
+                                throw kotlinx.coroutines.CancellationException("Download paused")
+                            }
+                            val count = input.read(buffer)
+                            if (count < 0) break
 
-                    if (total > 0) {
-                        onProgress(
-                            ((downloaded * 100) / total)
-                                .toInt().coerceIn(0, 100)
-                        )
+                            output.write(buffer, 0, count)
+                            downloaded += count
+
+                            if (downloaded - reported >= 128 * 1024 ||
+                                (total > 0 && downloaded >= total)
+                            ) {
+                                reported = downloaded
+                                onProgress(downloaded, total)
+                            }
+                        }
+                        onProgress(downloaded, total)
                     }
                 }
+                finished = true
+                break
+            }
+
+            if (!finished || !temporary.exists() || temporary.length() == 0L) {
+                temporary.delete()
+                throw IllegalStateException("Downloaded EXE is empty.")
             }
         }
 
-        if (!temporary.exists() || temporary.length() == 0L) {
-            temporary.delete()
-            throw IllegalStateException("Downloaded EXE is empty.")
-        }
+        currentCoroutineContext().ensureActive()
 
         Files.move(
             temporary.toPath(),
@@ -228,7 +278,7 @@ class GitHubUpdateManager(
             StandardCopyOption.REPLACE_EXISTING
         )
 
-        destination
+        return destination
     }
 
     fun installUpdate(installer: File) {

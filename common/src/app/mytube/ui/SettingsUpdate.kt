@@ -17,6 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +36,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun AppUpdateItems(app: AppState) {
+    val settings by app.store.settings.state.collectAsState()
     val result = app.updateCheckResult
     val available = (result as? UpdateResult.Available)?.info ?: app.update
     val noDirectExe = result is UpdateResult.InstallerUnavailable
@@ -45,7 +48,8 @@ internal fun AppUpdateItems(app: AppState) {
         noDirectExe -> tr("Direct download isn't available for this release.")
         result is UpdateResult.UpToDate -> tr("You're up to date.")
         result is UpdateResult.Failed -> tr("Couldn't check for updates.")
-        else -> tr("MYtube checks for a new version every time it opens.")
+        else -> if (settings.autoUpdate) tr("MYtube checks for a new version every time it opens.")
+            else tr("Auto-update is off. Check for updates here whenever you like.")
     }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -57,6 +61,11 @@ internal fun AppUpdateItems(app: AppState) {
             Text(installedVersion(), style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Toggle(
+            title = tr("Auto-update"),
+            sub = tr("Download and install new versions automatically when MYtube opens."),
+            on = settings.autoUpdate,
+        ) { on -> app.store.settings.update { it.copy(autoUpdate = on) } }
         if (app.updateDownloading) {
             LinearProgressIndicator(
                 progress = { if (app.updateDownloadPct >= 0) app.updateDownloadPct / 100f else 0f },

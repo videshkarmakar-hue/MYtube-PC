@@ -29,17 +29,26 @@ fun AppUpdateController(
     currentVersion: String,
     dark: Boolean = true,
     motion: Int = 0,
+    autoUpdate: Boolean = true,
+    onAutoUpdateChange: (Boolean) -> Unit = {},
     normalApplication: @Composable () -> Unit
 ) {
     val manager = remember {
         GitHubUpdateManager(currentVersion)
     }
 
+    // Whether this launch updates by itself is decided once: flipping the switch on the
+    // updater screen stops the next open from checking, not the update already on screen.
+    val checkOnStart = remember { autoUpdate }
+
     var updateState by remember {
-        mutableStateOf<UpdateState>(UpdateState.Checking)
+        mutableStateOf<UpdateState>(
+            if (checkOnStart) UpdateState.Checking else UpdateState.UpToDate
+        )
     }
 
     LaunchedEffect(Unit) {
+        if (!checkOnStart) return@LaunchedEffect
         // Fail open: a slow, unreachable or missing (HTTP 404) GitHub release must never
         // keep the app from starting; only a real available update may take over the screen.
         updateState = withTimeoutOrNull(15_000) { manager.checkForUpdate() }
@@ -53,7 +62,7 @@ fun AppUpdateController(
 
         UpdateState.UpToDate,
         is UpdateState.Failed -> {
-            // No release yet, offline or timed out: nothing to install, so the app simply opens.
+            // No release yet, offline, timed out or auto-update off: the app simply opens.
             normalApplication()
         }
 
@@ -65,7 +74,9 @@ fun AppUpdateController(
                 initialState = state,
                 onContinue = { updateState = UpdateState.UpToDate },
                 dark = dark,
-                motion = motion
+                motion = motion,
+                autoUpdate = autoUpdate,
+                onAutoUpdateChange = onAutoUpdateChange
             )
         }
 
@@ -75,7 +86,9 @@ fun AppUpdateController(
                 initialState = state,
                 onContinue = { updateState = UpdateState.UpToDate },
                 dark = dark,
-                motion = motion
+                motion = motion,
+                autoUpdate = autoUpdate,
+                onAutoUpdateChange = onAutoUpdateChange
             )
         }
 
@@ -85,7 +98,9 @@ fun AppUpdateController(
                 initialState = state,
                 onContinue = { updateState = UpdateState.UpToDate },
                 dark = dark,
-                motion = motion
+                motion = motion,
+                autoUpdate = autoUpdate,
+                onAutoUpdateChange = onAutoUpdateChange
             )
         }
     }
