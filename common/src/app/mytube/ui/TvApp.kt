@@ -290,7 +290,7 @@ private fun TvRail(app: AppState, root: Screen?, req: FocusRequester, open: Bool
         }
         Column(Modifier.fillMaxHeight().padding(vertical = 20.dp, horizontal = 14.dp)) {
             Row(Modifier.height(48.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                HouseMark(Modifier.size(30.dp))
+                AppLogo(Modifier.size(30.dp))
                 if (open) Text("MYtube", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
             }
             Spacer(Modifier.height(16.dp))

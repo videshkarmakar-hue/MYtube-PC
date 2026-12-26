@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 
 /*
  * The Minimal look on a computer (Settings → Display → Design → Minimal), from the "MYtube — Minimalist
- * Sidebar Home" mock: the top bar with a red play mark, a pill search box and the avatar; the side menu with
+ * Sidebar Home" mock: the top bar with the MYtube logo, a pill search box and the avatar; the side menu with
  * Home, Short, You, Subscription, More and Settings; and Home as three columns of cards under a topic strip.
  * The other pages keep their own layout, with the Minimal colours.
  */
@@ -203,7 +203,7 @@ private fun MinBarButton(icon: ImageVector, label: String, onClick: () -> Unit) 
     ) { Icon(icon, label, Modifier.size(20.dp), tint = c.onSurface) }
 }
 
-/** the Minimal top bar: menu and the red play mark with the name, the pill search box, the bell and the avatar */
+/** the Minimal top bar: menu and the MYtube logo with the name, the pill search box, the bell and the avatar */
 @Composable
 internal fun MinimalTopBar(app: AppState, onMenu: (() -> Unit)? = null, page: Screen = app.current, depth: Int = app.stack.size) {
     val set by app.store.settings.state.collectAsState()
@@ -213,9 +213,7 @@ internal fun MinimalTopBar(app: AppState, onMenu: (() -> Unit)? = null, page: Sc
         if (onMenu != null) MinBarButton(Sym.Menu.outline, tr("Menu"), onMenu)
         if (depth > 1) MinBarButton(Sym.ArrowBack.outline, tr("Back")) { app.back() }
         Row(Modifier.padding(start = 8.dp).clip(Round(6.dp)).clickable { app.go(Screen.Home) }.padding(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(width = 28.dp, height = 20.dp).clip(Round(6.dp)).background(Red), contentAlignment = Alignment.Center) {
-                Icon(Sym.PlayArrow.fill, null, Modifier.size(16.dp), tint = Color.White)
-            }
+            AppLogo(Modifier.size(28.dp))
             if (!set.hideLogo) Text("MYtube", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp,
                 modifier = Modifier.padding(start = 8.dp))
         }

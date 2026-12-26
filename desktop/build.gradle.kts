@@ -27,6 +27,8 @@ kotlin {
 
 // Pretendard, the type face of the web app 1.0 (one copy for every platform: common/fonts)
 sourceSets["main"].resources.srcDir("../common/fonts")
+// the app logo shown in the UI (the same picture as the app icon)
+sourceSets["main"].resources.srcDir("../common/resources")
 // SABR (JsSabr, BrowserSabr): the page scripts and yt-dlp's solver they run; not lite/, the sources sabr-lite.js is built from
 sourceSets["main"].resources.srcDir("../common/sabr")
 sourceSets["main"].resources.exclude("lite/**")

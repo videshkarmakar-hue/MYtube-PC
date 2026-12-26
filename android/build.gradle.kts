@@ -44,7 +44,8 @@ android {
     sourceSets["main"].java.srcDirs("src/main/kotlin", "../common/src", "../common/jvm")
     sourceSets["test"].java.srcDirs("src/test/kotlin", "../common/test")
     // Pretendard, the type face of the web app 1.0 (one copy for every platform: common/fonts)
-    sourceSets["main"].assets.srcDirs("../common/fonts", "../common/ejs", "../common/sabr")
+    // common/resources: the app logo shown in the UI (logo.png)
+    sourceSets["main"].assets.srcDirs("../common/fonts", "../common/ejs", "../common/sabr", "../common/resources")
     // not common/sabr/lite: the sources sabr-lite.js is built from (and its node_modules)
     androidResources.ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!lite"
     // .ttf stored as is (the font, and one 3 KB file from a dependency): Android maps the font from the APK, where a

@@ -17,6 +17,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -100,6 +101,11 @@ class DesktopPlatform : Platform {
                     variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
             })
         }.getOrNull()
+    }
+    /** the app logo picture (common/resources/logo.png, in the jar as /logo.png): the new green mark on its cream tile */
+    override val appLogo: androidx.compose.ui.graphics.ImageBitmap? by lazy {
+        val bytes = DesktopPlatform::class.java.getResourceAsStream("/logo.png")?.use { it.readBytes() } ?: return@lazy null
+        runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
     }
     // MYTUBE_TV=1: the TV layout on a computer, driven with the arrow keys, Enter and Escape (to try it without a TV)
     // Settings → TV mode (#422): a mini PC under the TV with a remote; the screen is drawn again when it changes

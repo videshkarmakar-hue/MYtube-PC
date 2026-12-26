@@ -197,10 +197,7 @@ internal fun DeveloperCreditPopup(app: AppState) {
         // brand mark on the left, close on the right
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(width = 28.dp, height = 20.dp).clip(Round(6.dp)).background(Red),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Sym.PlayArrow.fill, null, Modifier.size(14.dp), tint = Color.White) }
+                AppLogo(Modifier.size(28.dp))
                 Text(
                     "MYtube", Modifier.padding(start = 8.dp), fontSize = 14.sp, lineHeight = 20.sp,
                     fontWeight = FontWeight.SemiBold, color = c.onSurface,

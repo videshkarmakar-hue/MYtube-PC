@@ -11,6 +11,9 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.Offset
@@ -69,6 +72,19 @@ fun HouseMark(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * The app's logo picture (the same green mark on its cream rounded tile as the app icon), drawn from
+ * the platform's [Platform.appLogo]; the drawn house mark only where a platform has no picture.
+ */
+@Composable
+fun AppLogo(modifier: Modifier = Modifier) {
+    val p = LocalPlatform.current
+    val logo = remember(p) { p.appLogo }
+    if (logo != null) Image(bitmap = logo, contentDescription = null, modifier = modifier,
+        contentScale = ContentScale.Fit, filterQuality = FilterQuality.High)
+    else HouseMark(modifier)
+}
+
 /** shown once per start of the app (not again when the language or the TV look rebuilds the page) */
 private var introDone = false
 
@@ -110,7 +126,8 @@ internal fun OpeningIntro(app: AppState) {
     }
     if (gone) return
     val c = MaterialTheme.colorScheme
-    val accent = Color(0xFF2FD3B8)
+    // the green of the new logo, brightened so the soft light still reads on the dark splash
+    val accent = Color(0xFF12916A)
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = (1f - zoom.value * 1.25f).coerceIn(0f, 1f) }.background(c.background)
             // nothing under it takes a tap while it shows
@@ -129,7 +146,7 @@ internal fun OpeningIntro(app: AppState) {
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HouseMark(Modifier.zIndex(1f).size(width = 64.dp, height = 54.dp).graphicsLayer {
+            AppLogo(Modifier.zIndex(1f).size(72.dp).graphicsLayer {
                 val k = 2.2f - 1.2f * mark.value; scaleX = k; scaleY = k; alpha = mark.value.coerceIn(0f, 1f)
             })
             Row(Modifier.padding(start = 12.dp).onSizeChanged { wordW = it.width.toFloat() }) {
@@ -149,12 +166,8 @@ internal fun OpeningIntro(app: AppState) {
 @Composable
 fun Logo(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        // the computer: the house on its dark rounded square, as the app's icon in the taskbar and on the .exe
-        val p = LocalPlatform.current
-        if (!p.touch && !p.tv) Box(Modifier.size(28.dp).clip(Round(6.5.dp)).background(Color(0xFF14283F)), contentAlignment = Alignment.Center) {
-            HouseMark(Modifier.fillMaxSize().padding(4.dp))
-        }
-        else HouseMark(Modifier.size(width = 26.dp, height = 22.dp))
+        // the new app logo: the same picture as the icon in the taskbar and on the .exe
+        AppLogo(Modifier.size(28.dp))
         Spacer(Modifier.width(6.dp))
         Text("MYtube", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, letterSpacing = (-0.6).sp)
     }

@@ -1,6 +1,7 @@
 package app.mytube.android
 
 import app.mytube.ui.Quiet
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import coil3.request.allowHardware
@@ -96,6 +97,12 @@ class AndroidPlatform(private val app: Application) : Platform {
 
     override val dataDir: Path = File(app.filesDir, "mytube").toOkioPath()
     override val cacheDir: Path = app.cacheDir.toOkioPath()
+    /** the app logo picture (common/resources/logo.png, an asset): the green mark on its cream tile */
+    override val appLogo: androidx.compose.ui.graphics.ImageBitmap? by lazy {
+        runCatching {
+            app.assets.open("logo.png").use { android.graphics.BitmapFactory.decodeStream(it) }.asImageBitmap()
+        }.getOrNull()
+    }
     /** the Downloads page's Change opens Android's folder picker (an SD card too) */
     override val canChooseDownloads: Boolean get() = !isTv
     override fun mediaChanged(path: String) {

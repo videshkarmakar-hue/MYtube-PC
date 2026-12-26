@@ -118,6 +118,8 @@ interface Platform {
     fun wallpaperColors(dark: Boolean): androidx.compose.material3.ColorScheme? = null
     /** the app's type face, Pretendard (built in, as on the web 1.0); null: the system's */
     val font: androidx.compose.ui.text.font.FontFamily? get() = null
+    /** the app logo shown in the UI (common/resources/logo.png: the same picture as the app icon); null: the drawn mark */
+    val appLogo: androidx.compose.ui.graphics.ImageBitmap? get() = null
     /**
      * Hands a video link to a downloader app (YTDLnis, Seal, ...): false when there is none
      * installed, or the platform has no such thing
