@@ -5,7 +5,7 @@
 ; JRE and libmpv included, so the other PC needs no Java and no admin rights.)
 
 #ifndef AppVersion
-  #define AppVersion "1.0.15"
+  #define AppVersion "1.0.16"
 #endif
 #ifndef AppSourceDir
   #define AppSourceDir "..\..\desktop\build\compose\binaries\main\app\MYtube"
