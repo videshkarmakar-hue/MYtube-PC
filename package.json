@@ -1,6 +1,6 @@
 {
   "name": "mytube-pc",
-  "version": "1.0.16",
+  "version": "1.0.17",
   "description": "MYtube PC",
   "main": "src/main.js",
   "scripts": {
