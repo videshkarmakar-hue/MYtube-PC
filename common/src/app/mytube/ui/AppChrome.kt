@@ -51,30 +51,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The MYtube mark (web/y/icon.svg): a teal house with an arched door and a play triangle in it */
+/**
+ * The MYtube logo drawn (the fallback for a platform with no logo picture): the black rounded tile with
+ * the white play triangle over the orange-to-pink one, as in common/resources/logo.png (512 grid).
+ */
 @Composable
 fun HouseMark(modifier: Modifier = Modifier) {
-    val house = remember { PathParser().parsePathString("M72 244 256 82l184 162h-42v184H114V244z").toPath() }
-    val door = remember { PathParser().parsePathString("M204 428V312a52 52 0 0 1 104 0v116z").toPath() }
-    val play = remember { PathParser().parsePathString("m226 286 58 26-58 26z").toPath() }
+    val back = remember { PathParser().parsePathString("M240 138 360 214Q406 242 406 255Q406 270 360 298L240 364Q205 374 205 332V170Q205 128 240 138z").toPath() }
+    val front = remember { PathParser().parsePathString("M162 168 248 220Q276 240 276 252Q276 264 248 284L162 336Q130 344 130 306V198Q130 160 162 168z").toPath() }
     Canvas(modifier) {
-        // the house spans x 72..440, y 82..428 of the 512 grid
-        val s = minOf(size.width / 368f, size.height / 346f)
+        val tile = minOf(size.width, size.height)
+        drawRoundRect(Color(0xFF030102), cornerRadius = androidx.compose.ui.geometry.CornerRadius(tile * 0.22f, tile * 0.22f))
+        val s = tile / 512f
         withTransform({
-            translate((size.width - 368f * s) / 2f, (size.height - 346f * s) / 2f)
+            translate((size.width - 512f * s) / 2f, (size.height - 512f * s) / 2f)
             scale(s, s, pivot = Offset.Zero)
-            translate(-72f, -82f)
         }) {
-            drawPath(house, Color(0xFF2DD4BF))
-            drawPath(door, Color(0xFF14283F))
-            drawPath(play, Color.White)
+            drawPath(back, Brush.linearGradient(
+                listOf(Color(0xFFF76B3A), Color(0xFFE91E63)), start = Offset(205f, 138f), end = Offset(406f, 364f)))
+            drawPath(front, Color.White)
         }
     }
 }
 
 /**
- * The app's logo picture (the same green mark on its cream rounded tile as the app icon), drawn from
- * the platform's [Platform.appLogo]; the drawn house mark only where a platform has no picture.
+ * The app's logo picture (two overlapping play triangles on its black tile, as the app icon), drawn from
+ * the platform's [Platform.appLogo]; the drawn mark only where a platform has no picture.
  */
 @Composable
 fun AppLogo(modifier: Modifier = Modifier) {
@@ -89,7 +91,7 @@ fun AppLogo(modifier: Modifier = Modifier) {
 private var introDone = false
 
 /**
- * The opening, like a film studio's: the house drops in big in the middle with a glow behind it, then
+ * The opening, like a film studio's: the logo drops in big in the middle with a glow behind it, then
  * moves aside as the name slides out from behind it letter by letter, holds a beat, and the whole mark
  * rushes toward you and fades into the page (already loading underneath). About a second and a half.
  */
@@ -126,8 +128,8 @@ internal fun OpeningIntro(app: AppState) {
     }
     if (gone) return
     val c = MaterialTheme.colorScheme
-    // the green of the new logo, brightened so the soft light still reads on the dark splash
-    val accent = Color(0xFF12916A)
+    // the middle colour of the logo's orange-to-pink play triangle, so the soft light reads on the dark splash
+    val accent = Color(0xFFEF3350)
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = (1f - zoom.value * 1.25f).coerceIn(0f, 1f) }.background(c.background)
             // nothing under it takes a tap while it shows

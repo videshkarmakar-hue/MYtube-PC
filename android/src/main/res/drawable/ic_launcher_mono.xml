@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- themed (monochrome) icon: the house with the door cut out, and the triangle in the door -->
+<!-- themed (monochrome) icon: the two overlapping play triangles of the MYtube logo as one white silhouette,
+     scaled from the 512 grid into the 66dp safe zone of the 108dp adaptive icon -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:scaleX="0.1576" android:scaleY="0.1576" android:translateX="13.65" android:translateY="13.81">
-        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
-            android:pathData="M72,244 L256,82 L440,244 L398,244 L398,428 L114,428 L114,244 Z M204,428 L204,312 A52,52 0 0 1 308,312 L308,428 Z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M226,286 L284,312 L226,338 Z" />
+    <group android:scaleX="0.1289" android:scaleY="0.1289" android:translateX="21" android:translateY="21">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M240,138 L360,214 Q406,242 406,255 Q406,270 360,298 L240,364 Q205,374 205,332 L205,170 Q205,128 240,138 Z" />
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M162,168 L248,220 Q276,240 276,252 Q276,264 248,284 L162,336 Q130,344 130,306 L130,198 Q130,160 162,168 Z" />
     </group>
 </vector>

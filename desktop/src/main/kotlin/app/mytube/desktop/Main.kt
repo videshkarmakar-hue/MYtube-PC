@@ -102,7 +102,7 @@ class DesktopPlatform : Platform {
             })
         }.getOrNull()
     }
-    /** the app logo picture (common/resources/logo.png, in the jar as /logo.png): the new green mark on its cream tile */
+    /** the app logo picture (common/resources/logo.png, in the jar as /logo.png): the play triangles on their black tile */
     override val appLogo: androidx.compose.ui.graphics.ImageBitmap? by lazy {
         val bytes = DesktopPlatform::class.java.getResourceAsStream("/logo.png")?.use { it.readBytes() } ?: return@lazy null
         runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()

@@ -32,6 +32,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
 SetupIconFile=..\..\desktop\icon.ico
+; the wizard's own logo pictures (packaging\windows): the new MYtube mark, same as desktop\icon.ico
+WizardImageFile=wizard-large.bmp
+WizardSmallImageFile=wizard-small.png
 LicenseFile=..\..\LICENSE
 UninstallDisplayIcon={app}\MYtube.exe
 UninstallDisplayName=MYtube
