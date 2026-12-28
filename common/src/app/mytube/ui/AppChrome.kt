@@ -52,8 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * The MYtube logo drawn (the fallback for a platform with no logo picture): the black rounded tile with
- * the white play triangle over the orange-to-pink one, as in common/resources/logo.png (512 grid).
+ * The MYtube logo drawn (the fallback for a platform with no logo picture): the dark rounded tile with
+ * the white play triangle over the mint one, as in common/resources/logo.png (512 grid).
  */
 @Composable
 fun HouseMark(modifier: Modifier = Modifier) {
@@ -61,21 +61,21 @@ fun HouseMark(modifier: Modifier = Modifier) {
     val front = remember { PathParser().parsePathString("M162 168 248 220Q276 240 276 252Q276 264 248 284L162 336Q130 344 130 306V198Q130 160 162 168z").toPath() }
     Canvas(modifier) {
         val tile = minOf(size.width, size.height)
-        drawRoundRect(Color(0xFF030102), cornerRadius = androidx.compose.ui.geometry.CornerRadius(tile * 0.22f, tile * 0.22f))
+        drawRoundRect(Color(0xFF0E0E1A), cornerRadius = androidx.compose.ui.geometry.CornerRadius(tile * 0.22f, tile * 0.22f))
         val s = tile / 512f
         withTransform({
             translate((size.width - 512f * s) / 2f, (size.height - 512f * s) / 2f)
             scale(s, s, pivot = Offset.Zero)
         }) {
             drawPath(back, Brush.linearGradient(
-                listOf(Color(0xFFF76B3A), Color(0xFFE91E63)), start = Offset(205f, 138f), end = Offset(406f, 364f)))
+                listOf(Color(0xFF97C49B), Color(0xFF8DEFB8), Color(0xFF6AB8A2)), start = Offset(205f, 138f), end = Offset(406f, 364f)))
             drawPath(front, Color.White)
         }
     }
 }
 
 /**
- * The app's logo picture (two overlapping play triangles on its black tile, as the app icon), drawn from
+ * The app's logo picture (two overlapping play triangles on its dark tile, as the app icon), drawn from
  * the platform's [Platform.appLogo]; the drawn mark only where a platform has no picture.
  */
 @Composable
@@ -128,8 +128,8 @@ internal fun OpeningIntro(app: AppState) {
     }
     if (gone) return
     val c = MaterialTheme.colorScheme
-    // the middle colour of the logo's orange-to-pink play triangle, so the soft light reads on the dark splash
-    val accent = Color(0xFFEF3350)
+    // the middle colour of the logo's mint play triangle, so the soft light reads on the dark splash
+    val accent = Color(0xFF72D9A6)
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = (1f - zoom.value * 1.25f).coerceIn(0f, 1f) }.background(c.background)
             // nothing under it takes a tap while it shows

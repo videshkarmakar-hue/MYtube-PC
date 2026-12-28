@@ -97,7 +97,7 @@ class AndroidPlatform(private val app: Application) : Platform {
 
     override val dataDir: Path = File(app.filesDir, "mytube").toOkioPath()
     override val cacheDir: Path = app.cacheDir.toOkioPath()
-    /** the app logo picture (common/resources/logo.png, an asset): the play triangles on their black tile */
+    /** the app logo picture (common/resources/logo.png, an asset): the play triangles on their dark tile */
     override val appLogo: androidx.compose.ui.graphics.ImageBitmap? by lazy {
         runCatching {
             app.assets.open("logo.png").use { android.graphics.BitmapFactory.decodeStream(it) }.asImageBitmap()

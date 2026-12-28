@@ -115,8 +115,8 @@ fun AppUpdateController(
 fun CheckingSplash(dark: Boolean = true, motion: Int = 0) {
     val bg = if (dark) Color(0xFF0F0F0F) else Color(0xFFFFFFFF)
     val fg = if (dark) Color(0xFFF5F5F5) else Color(0xFF111111)
-    // the middle colour of the logo's orange-to-pink play triangle
-    val accent = Color(0xFFEF3350)
+    // the middle colour of the logo's mint play triangle
+    val accent = Color(0xFF72D9A6)
     val transition = rememberInfiniteTransition(label = "splashPulse")
     val duration = if (motion == 1) 1500 else 850
     val still = motion == 2
