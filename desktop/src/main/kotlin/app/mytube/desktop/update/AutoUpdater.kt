@@ -4,14 +4,14 @@ import app.mytube.data.UpdateConfig
 import app.mytube.data.UpdateInfo
 import app.mytube.data.UpdateResult
 import com.google.gson.JsonParser
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
+import com.videshkarmakar.mytubepc.updater.UpdateDownloader
+import com.videshkarmakar.mytubepc.updater.UpdaterHttp
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.MessageDigest
-import java.time.Duration
+import java.nio.file.StandardCopyOption
+import java.util.concurrent.TimeUnit
 
 /** Windows: the update check against GitHub Releases and the download of the release's .exe installer. */
 object AutoUpdater {
@@ -19,35 +19,43 @@ object AutoUpdater {
     private fun apiUrl(): String =
         System.getProperty("mytube.update.api")?.takeIf { it.isNotBlank() } ?: UpdateConfig.RELEASE_API
 
-    private val client = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(20))
-        .followRedirects(HttpClient.Redirect.NORMAL)
-        .build()
-
+    // Shares the updater's DNS probing, connection pool and retry setup; the short call timeout
+    // applies to the small metadata requests (release JSON, checksum), not to the installer download.
+    private val http: OkHttpClient by lazy {
+        UpdaterHttp.client.newBuilder()
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
 
     fun check(installedVersion: String): UpdateResult {
         return try {
-            val request = HttpRequest.newBuilder()
-                .uri(URI.create(apiUrl()))
-                .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "MYtube-PC-Updater")
-                .timeout(Duration.ofSeconds(30))
-                .GET()
-                .build()
-
-            val response = client.send(
-                request,
-                HttpResponse.BodyHandlers.ofString()
-            )
-
-            if (response.statusCode() != 200) {
-                return UpdateResult.Failed(
-                    "GitHub returned HTTP ${response.statusCode()}"
-                )
+            var body = ""
+            var lastError: Exception? = null
+            for (attempt in 1..2) {
+                try {
+                    UpdaterHttp.resetConnections()
+                    val request = Request.Builder()
+                        .url(apiUrl())
+                        .header("Accept", "application/vnd.github+json")
+                        .header("User-Agent", UpdaterHttp.USER_AGENT)
+                        .get()
+                        .build()
+                    body = http.newCall(request).execute().use { response ->
+                        if (response.code != 200) {
+                            return UpdateResult.Failed("GitHub returned HTTP ${response.code}")
+                        }
+                        response.body.string()
+                    }
+                    lastError = null
+                    break
+                } catch (e: Exception) {
+                    lastError = e
+                    if (attempt == 1) Thread.sleep(400)
+                }
             }
+            if (lastError != null) throw lastError!!
 
-            val release = JsonParser.parseString(response.body())
-                .asJsonObject
+            val release = JsonParser.parseString(body).asJsonObject
 
             if (release.get("draft").asBoolean ||
                 release.get("prerelease").asBoolean
@@ -91,10 +99,15 @@ object AutoUpdater {
                 )
             )
         } catch (e: Exception) {
-            UpdateResult.Failed(e.message ?: "Update check failed")
+            UpdateResult.Failed(UpdaterHttp.friendlyMessage(e))
         }
     }
 
+    /**
+     * Downloads the installer: resumable, retrying transient failures, and verified against the
+     * release's SHA-256 file when the release has one. Run it on an interruptible IO thread
+     * (`runInterruptible`) so cancelling the coroutine stops the HTTP call at once.
+     */
     fun download(
         info: UpdateInfo,
         destination: Path,
@@ -105,79 +118,43 @@ object AutoUpdater {
 
         Files.createDirectories(destination.parent)
 
-        val request = HttpRequest.newBuilder()
-            .uri(URI.create(url))
-            .header("User-Agent", "MYtube-PC-Updater")
-            .timeout(Duration.ofMinutes(30))
-            .GET()
-            .build()
-
-        val response = client.send(
-            request,
-            HttpResponse.BodyHandlers.ofInputStream()
-        )
-
-        if (response.statusCode() != 200) {
-            response.body().close()
-            error("Download failed: HTTP ${response.statusCode()}")
+        val expected = info.checksumUrl?.let { checksumUrl ->
+            UpdateDownloader.validSha256(fetchChecksum(checksumUrl).trim().substringBefore(" "))
         }
 
-        response.body().use { input ->
-            Files.newOutputStream(destination).use { output ->
-                val buffer = ByteArray(64 * 1024)
-                var downloaded = 0L
-                val total = response.headers()
-                    .firstValueAsLong("Content-Length")
-                    .orElse(-1L)
-
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-
-                    output.write(buffer, 0, count)
-                    downloaded += count
-                    progress(downloaded, total)
-                }
-            }
-        }
-
-        require(Files.size(destination) > 0) {
-            "Downloaded installer is empty"
-        }
+        val temporary = destination.resolveSibling(destination.fileName.toString() + ".part").toFile()
+        UpdateDownloader.download(url, temporary, expected, progress)
+        Files.move(temporary.toPath(), destination, StandardCopyOption.REPLACE_EXISTING)
 
         return destination
     }
 
     /** the release's SHA-256 file, as text (one line: the hash, then the file name) */
     fun fetchChecksum(url: String): String {
-        val request = HttpRequest.newBuilder()
-            .uri(URI.create(url))
-            .header("User-Agent", "MYtube-PC-Updater")
-            .timeout(Duration.ofSeconds(30))
-            .GET()
-            .build()
-
-        val response = client.send(request, HttpResponse.BodyHandlers.ofString())
-        if (response.statusCode() != 200) {
-            error("Checksum download failed: HTTP ${response.statusCode()}")
+        var lastError: Exception? = null
+        for (attempt in 1..2) {
+            try {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", UpdaterHttp.USER_AGENT)
+                    .get()
+                    .build()
+                return http.newCall(request).execute().use { response ->
+                    if (response.code != 200) {
+                        error("Checksum download failed: HTTP ${response.code}")
+                    }
+                    response.body.string()
+                }
+            } catch (e: Exception) {
+                lastError = e
+                if (attempt == 1) Thread.sleep(400)
+            }
         }
-        return response.body()
+        throw lastError ?: IllegalStateException("Checksum download failed.")
     }
 
     fun verifySha256(file: Path, expected: String): Boolean {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val actual = Files.newInputStream(file).use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-            digest.digest().joinToString("") {
-                "%02x".format(it)
-            }
-        }
-
+        val actual = UpdateDownloader.sha256(file.toFile())
         return actual.equals(expected.trim().substringBefore(" "), true)
     }
 

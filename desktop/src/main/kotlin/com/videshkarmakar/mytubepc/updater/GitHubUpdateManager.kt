@@ -1,26 +1,30 @@
 package com.videshkarmakar.mytubepc.updater
 
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Request
+import okhttp3.Response
 import java.io.File
-import java.io.FileOutputStream
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.time.Duration
+import kotlin.coroutines.resumeWithException
 
 data class AppRelease(
     val version: String,
     val downloadUrl: String?,
     val assetName: String?,
-    val releaseNotes: String
+    val releaseNotes: String,
+    val sha256: String? = null,
 )
 
 sealed class UpdateState {
@@ -40,7 +44,7 @@ class GitHubUpdateManager(
         private const val API_URL =
             "https://api.github.com/repos/videshkarmakar-hue/MYtube-PC/releases/latest"
 
-        private const val USER_AGENT = "MYtube-PC-Updater"
+        private const val USER_AGENT = UpdaterHttp.USER_AGENT
 
         // -Dmytube.update.api=… overrides the endpoint (local/mock release feed for testing; unset in production)
         fun apiUrl(): String =
@@ -49,11 +53,6 @@ class GitHubUpdateManager(
         fun hasApiOverride(): Boolean =
             !System.getProperty("mytube.update.api").isNullOrBlank()
     }
-
-    private val client = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(30))
-        .followRedirects(HttpClient.Redirect.NORMAL)
-        .build()
 
     private var lastTarget: String? = null
 
@@ -69,27 +68,8 @@ class GitHubUpdateManager(
                         "Open Settings → App Update → Check again to retry, or run the installer from your downloads."
                     )
                 }
-                val request = HttpRequest.newBuilder()
-                    .uri(URI.create(apiUrl()))
-                    .header("Accept", "application/vnd.github+json")
-                    .header("X-GitHub-Api-Version", "2022-11-28")
-                    .header("User-Agent", USER_AGENT)
-                    .timeout(Duration.ofSeconds(30))
-                    .GET()
-                    .build()
 
-                val response = client.send(
-                    request,
-                    HttpResponse.BodyHandlers.ofString()
-                )
-
-                if (response.statusCode() != 200) {
-                    return@withContext UpdateState.Failed(
-                        "GitHub request failed: HTTP ${response.statusCode()}"
-                    )
-                }
-
-                val json = JsonParser.parseString(response.body())
+                val json = JsonParser.parseString(fetchLatestRelease())
                     .asJsonObject
 
                 if (json.get("draft")?.asBoolean == true ||
@@ -136,6 +116,13 @@ class GitHubUpdateManager(
                     )
                 }
 
+                // GitHub publishes the asset's SHA-256 ("sha256:<hex>") with the release; it is
+                // used to verify the finished download (and to reject a corrupted .part file).
+                val digest = exe.get("digest")
+                    ?.takeIf { !it.isJsonNull }
+                    ?.asString
+                    ?.let { UpdateDownloader.validSha256(it) }
+
                 lastTarget = version
                 UpdateState.Available(
                     AppRelease(
@@ -144,21 +131,82 @@ class GitHubUpdateManager(
                         assetName = name,
                         releaseNotes = json.get("body")
                             ?.takeIf { !it.isJsonNull }
-                            ?.asString ?: ""
+                            ?.asString ?: "",
+                        sha256 = digest,
                     )
                 )
 
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 UpdateState.Failed(
-                    e.message ?: "Unable to check for updates."
+                    UpdaterHttp.friendlyMessage(e)
                 )
             }
         }
 
     /**
+     * Fetches the release JSON. Runs asynchronously so the 15 s startup timeout can cancel the
+     * HTTP call (a blocking call would keep the splash up until the socket timeout). Retries once
+     * after a fresh DNS probe and new connection, for a momentarily dead GitHub address.
+     */
+    private suspend fun fetchLatestRelease(): String {
+        var lastError: IOException? = null
+        for (attempt in 1..2) {
+            UpdaterHttp.resetConnections()
+            try {
+                return fetchLatestReleaseOnce()
+            } catch (e: ApiHttpException) {
+                throw e
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt < 2) delay(400)
+            }
+        }
+        throw lastError ?: IOException("Unable to check for updates.")
+    }
+
+    private class ApiHttpException(val status: Int) : IOException("GitHub request failed: HTTP $status")
+
+    private suspend fun fetchLatestReleaseOnce(): String = suspendCancellableCoroutine { cont ->
+        val request = Request.Builder()
+            .url(apiUrl())
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        val call = UpdaterHttp.client.newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use { r ->
+                    try {
+                        val code = r.code
+                        if (code != 200) {
+                            if (cont.isActive) cont.resumeWithException(ApiHttpException(code))
+                        } else {
+                            val body = r.body.string()
+                            if (cont.isActive) cont.resumeWith(Result.success(body))
+                        }
+                    } catch (e: Exception) {
+                        if (cont.isActive) cont.resumeWithException(e)
+                    }
+                }
+            }
+        })
+    }
+
+    /**
      * Downloads (or resumes) the release installer. [onProgress] gets the bytes written so far and
-     * the full size (-1 when the server doesn't say). Cancelling the coroutine interrupts the
-     * download and leaves the `.part` file behind, so Resume (or a later start) continues from it.
+     * the full size (-1 when the server doesn't say). Cancelling the coroutine stops the HTTP call
+     * at once and leaves the `.part` file behind, so Resume (or a later start) continues from it.
+     *
+     * Transient failures (unreachable CDN address, dropped or stalled connection, partial file out
+     * of date, checksum mismatch) are retried automatically, resuming from the bytes already saved.
      */
     suspend fun downloadUpdate(
         release: AppRelease,
@@ -180,94 +228,20 @@ class GitHubUpdateManager(
 
         val destination = File(directory, safeName)
         val temporary = File(directory, "$safeName.part")
+        val expectedSha = UpdateDownloader.validSha256(release.sha256)
+
+        // Already downloaded and verified in an earlier run? Reuse it instead of fetching it again.
+        if (destination.isFile && destination.length() > 0 && expectedSha != null &&
+            UpdateDownloader.sha256(destination).equals(expectedSha, ignoreCase = true)
+        ) {
+            onProgress(destination.length(), destination.length())
+            currentCoroutineContext().ensureActive()
+            return destination
+        }
+        if (destination.isFile) destination.delete()
 
         runInterruptible(Dispatchers.IO) {
-            var finished = false
-            for (attempt in 1..2) {
-                if (Thread.currentThread().isInterrupted) {
-                    throw kotlinx.coroutines.CancellationException("Download paused")
-                }
-
-                val already = if (temporary.isFile) temporary.length().coerceAtLeast(0L) else 0L
-
-                val builder = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .header("User-Agent", USER_AGENT)
-                    .timeout(Duration.ofMinutes(15))
-                    .GET()
-                // a paused download goes on from the bytes already in the .part file
-                if (already > 0) builder.header("Range", "bytes=$already-")
-
-                val response = client.send(
-                    builder.build(),
-                    HttpResponse.BodyHandlers.ofInputStream()
-                )
-                val code = response.statusCode()
-
-                if (code == 416 && already > 0) {
-                    // the .part file doesn't match the release any more: start it over once
-                    response.body().close()
-                    temporary.delete()
-                    continue
-                }
-
-                if (code != 200 && code != 206) {
-                    response.body().close()
-                    throw IllegalStateException(
-                        "Download failed: HTTP $code"
-                    )
-                }
-
-                val append = code == 206 && already > 0
-                val start = if (append) already else 0L
-                val contentLength = response.headers()
-                    .firstValueAsLong("Content-Length")
-                    .orElse(-1L)
-                val rangeTotal = response.headers()
-                    .firstValue("Content-Range")
-                    .orElse("")
-                    .let { Regex("/\\s*(\\d+)\\s*$").find(it)?.groupValues?.get(1)?.toLongOrNull() }
-                val total = when {
-                    rangeTotal != null && rangeTotal > 0 -> rangeTotal
-                    contentLength > 0 -> start + contentLength
-                    else -> -1L
-                }
-
-                response.body().use { input ->
-                    FileOutputStream(temporary, append).buffered().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var downloaded = start
-                        var reported = downloaded
-                        onProgress(downloaded, total)
-
-                        while (true) {
-                            if (Thread.currentThread().isInterrupted) {
-                                throw kotlinx.coroutines.CancellationException("Download paused")
-                            }
-                            val count = input.read(buffer)
-                            if (count < 0) break
-
-                            output.write(buffer, 0, count)
-                            downloaded += count
-
-                            if (downloaded - reported >= 128 * 1024 ||
-                                (total > 0 && downloaded >= total)
-                            ) {
-                                reported = downloaded
-                                onProgress(downloaded, total)
-                            }
-                        }
-                        onProgress(downloaded, total)
-                    }
-                }
-                finished = true
-                break
-            }
-
-            if (!finished || !temporary.exists() || temporary.length() == 0L) {
-                temporary.delete()
-                throw IllegalStateException("Downloaded EXE is empty.")
-            }
+            UpdateDownloader.download(url, temporary, expectedSha, onProgress)
         }
 
         currentCoroutineContext().ensureActive()

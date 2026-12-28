@@ -158,17 +158,16 @@ class DesktopPlatform : Platform {
         } else app.mytube.data.UpdateResult.UpToDate
     override suspend fun downloadUpdate(info: app.mytube.data.UpdateInfo, progress: (Long, Long) -> Unit): String? {
         if (!canUpdate) return null
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        // runInterruptible: cancelling the update dialog's download stops the HTTP call at once
+        return kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
             val dest = File(File(cacheDir.toString(), "update"), "MYtube-${info.version}${app.mytube.data.UpdateConfig.INSTALLER_EXTENSION}")
+            // AutoUpdater.download resumes partial files, retries dropped/unreachable connections and
+            // verifies the release's SHA-256, so a null result means the download really failed.
             val ok = runCatching {
                 app.mytube.desktop.update.AutoUpdater.download(info, dest.toPath(), progress)
-                info.checksumUrl?.let { url ->
-                    val want = app.mytube.desktop.update.AutoUpdater.fetchChecksum(url)
-                    check(app.mytube.desktop.update.AutoUpdater.verifySha256(dest.toPath(), want)) { "checksum mismatch" }
-                }
                 true
             }.getOrDefault(false)
-            if (ok && dest.isFile) dest.absolutePath else { dest.delete(); null }
+            if (ok && dest.isFile) dest.absolutePath else { runCatching { dest.delete() }; null }
         }
     }
     override fun installUpdate(path: String, version: String): Boolean {
